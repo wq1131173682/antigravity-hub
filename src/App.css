@@ -20,7 +20,10 @@ body {
    cold start flashes a different shade). Previously the literal was repeated
    across App.css, Layout, Navbar and Dashboard. */
 :root {
-  --app-canvas: #FAFBFC;
+  /* Light canvas sits below white on purpose: at #FAFBFC a white card only
+     clears the canvas by 1.04:1, so the card edge reads as nothing. #F1F3F6
+     lifts the card/canvas edge to 1.11:1 without touching the shadow. */
+  --app-canvas: #F1F3F6;
 }
 
 html.dark {
@@ -102,6 +105,15 @@ body {
   .animate-enter {
     animation: none;
   }
+}
+
+/* One baseline focus ring. Components previously each authored their own
+   focus styles (and several only set `outline: none`), which left the nav bar
+   and the dashboard buttons with no visible focus at all. A component that
+   needs an inset ring only adds `focus-visible:outline-none` on top of this. */
+:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
 }
 
 /* 只移除链接的默认下划线，不强制颜色 */

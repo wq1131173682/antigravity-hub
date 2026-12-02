@@ -48,7 +48,7 @@ export default function TitleBar() {
         WebkitUserSelect: 'none',
       }}
     >
-      <span className="text-xs text-gray-400 dark:text-gray-500 ml-3 font-medium tracking-wide">
+      <span className="text-xs text-gray-500 dark:text-gray-400 ml-3 font-medium tracking-wide">
         Antigravity Hub
       </span>
       <div className="flex h-full" onMouseDown={e => e.stopPropagation()}>

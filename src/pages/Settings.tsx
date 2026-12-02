@@ -207,7 +207,7 @@ function Settings() {
         </h1>
 
         {/* Proxy Settings */}
-        <div className="bg-white dark:bg-base-100 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-base-200">
+        <div className="bg-white dark:bg-base-100 rounded-xl p-5 shadow-sm border border-gray-200 dark:border-base-300">
           <div className="flex items-center gap-2 mb-4">
             <Server className="w-4 h-4 text-blue-500" />
             <h2 className="font-semibold text-gray-900 dark:text-base-content">
@@ -216,15 +216,15 @@ function Settings() {
           </div>
           <div className="space-y-4">
             {/* Proxy Host */}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <label className="text-sm text-gray-600 dark:text-gray-400">代理地址 / Host</label>
-                <p className="text-xs text-gray-400 mt-0.5">监听地址，修改后重启代理生效</p>
+                <p className="text-xs text-gray-500 mt-0.5">监听地址，修改后重启代理生效</p>
               </div>
               <div className="flex flex-col items-end gap-1">
                 <input
                   type="text"
-                  className="w-36 px-3 py-1.5 text-sm border rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:outline-none focus:ring-2 focus:ring-blue-500 border-gray-200 dark:border-base-300 font-mono"
+                  className="w-full sm:w-36 px-3 py-1.5 text-sm border rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:outline-none focus:ring-2 focus:ring-blue-500 border-gray-200 dark:border-base-300 font-mono"
                   value={hostInput}
                   onChange={(e) => { setHostInput(e.target.value); }}
                   placeholder="127.0.0.1"
@@ -233,15 +233,15 @@ function Settings() {
             </div>
 
             {/* Proxy Port */}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <label className="text-sm text-gray-600 dark:text-gray-400">{t('settings.proxy.port')}</label>
-                <p className="text-xs text-gray-400 mt-0.5">{t('settings.proxy.port_desc')}</p>
+                <p className="text-xs text-gray-500 mt-0.5">{t('settings.proxy.port_desc')}</p>
               </div>
               <div className="flex flex-col items-end gap-1">
                 <input
                   type="number"
-                  className={`w-28 px-3 py-1.5 text-sm border rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  className={`w-full sm:w-28 px-3 py-1.5 text-sm border rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                     portError ? 'border-red-400 dark:border-red-500' : 'border-gray-200 dark:border-base-300'
                   }`}
                   value={portInput}
@@ -252,10 +252,10 @@ function Settings() {
             </div>
 
             {/* Auto Switch Keys */}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <label className="text-sm text-gray-600 dark:text-gray-400">{t('settings.proxy.auto_switch')}</label>
-                <p className="text-xs text-gray-400 mt-0.5">{t('settings.proxy.auto_switch_desc')}</p>
+                <p className="text-xs text-gray-500 mt-0.5">{t('settings.proxy.auto_switch_desc')}</p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input
@@ -271,7 +271,7 @@ function Settings() {
         </div>
 
         {/* Upstream Proxy Settings */}
-        <div className="bg-white dark:bg-base-100 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-base-200">
+        <div className="bg-white dark:bg-base-100 rounded-xl p-5 shadow-sm border border-gray-200 dark:border-base-300">
           <div className="flex items-center gap-2 mb-4">
             <Shield className="w-4 h-4 text-green-500" />
             <h2 className="font-semibold text-gray-900 dark:text-base-content">
@@ -280,17 +280,17 @@ function Settings() {
           </div>
           <div className="space-y-4">
             {/* Upstream Proxy URL */}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <label className="text-sm text-gray-600 dark:text-gray-400">代理地址 / Proxy URL</label>
-                <p className="text-xs text-gray-400 mt-0.5">
+                <p className="text-xs text-gray-500 mt-0.5">
                   代理服务器发出的请求通过此地址转发。留空则直连，不需要重启代理，保存后立即生效
                 </p>
               </div>
               <div className="flex flex-col items-end gap-1">
                 <input
                   type="text"
-                  className="w-52 px-3 py-1.5 text-sm border rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:outline-none focus:ring-2 focus:ring-blue-500 border-gray-200 dark:border-base-300 font-mono"
+                  className="w-full sm:w-52 px-3 py-1.5 text-sm border rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:outline-none focus:ring-2 focus:ring-blue-500 border-gray-200 dark:border-base-300 font-mono"
                   value={proxyUrlInput}
                   onChange={(e) => { setProxyUrlInput(e.target.value); }}
                   placeholder="http://127.0.0.1:7890"
@@ -301,9 +301,9 @@ function Settings() {
         </div>
 
         {/* Language Settings */}
-        <div className="bg-white dark:bg-base-100 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-base-200">
+        <div className="bg-white dark:bg-base-100 rounded-xl p-5 shadow-sm border border-gray-200 dark:border-base-300">
           <div className="flex items-center gap-2 mb-4">
-            <Globe className="w-4 h-4 text-gray-400" />
+            <Globe className="w-4 h-4 text-gray-500" />
             <h2 className="font-semibold text-gray-900 dark:text-base-content">
               {t('settings.general.language')}
             </h2>
@@ -325,7 +325,7 @@ function Settings() {
                   aria-pressed={active}
                 >
                   <span className="truncate">{lang.label}</span>
-                  <span className="font-mono text-[10px] opacity-60 shrink-0">{lang.short}</span>
+                  <span className="font-mono text-[11px] opacity-60 shrink-0">{lang.short}</span>
                 </button>
               );
             })}
@@ -333,7 +333,7 @@ function Settings() {
         </div>
 
         {/* Reload Config */}
-        <div className="bg-white dark:bg-base-100 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-base-200">
+        <div className="bg-white dark:bg-base-100 rounded-xl p-5 shadow-sm border border-gray-200 dark:border-base-300">
           <div className="flex gap-2">
             <button
               className="px-4 py-2 bg-gray-100 dark:bg-base-300 text-gray-700 dark:text-gray-300 text-sm rounded-lg hover:bg-gray-200 dark:hover:bg-base-200 transition-colors flex items-center gap-1.5"
@@ -346,7 +346,7 @@ function Settings() {
         </div>
 
         {/* Check for Updates */}
-        <div className="bg-white dark:bg-base-100 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-base-200">
+        <div className="bg-white dark:bg-base-100 rounded-xl p-5 shadow-sm border border-gray-200 dark:border-base-300">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-semibold text-gray-900 dark:text-base-content">
@@ -397,7 +397,7 @@ function Settings() {
               </div>
               <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
                 <div
-                  className="bg-blue-500 h-2 rounded-full transition-all duration-300"
+                  className="bg-blue-500 h-2 rounded-full transition-[width] duration-300"
                   style={{ width: `${(downloadProgress.chunk / downloadProgress.total) * 100}%` }}
                 />
               </div>
@@ -406,13 +406,13 @@ function Settings() {
         </div>
 
         {/* App Info */}
-        <div className="bg-white dark:bg-base-100 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-base-200">
+        <div className="bg-white dark:bg-base-100 rounded-xl p-5 shadow-sm border border-gray-200 dark:border-base-300">
           <h2 className="font-semibold text-gray-900 dark:text-base-content mb-3">
             {t('settings.about.title')}
           </h2>
           <div className="text-sm text-gray-500 dark:text-gray-400 space-y-1">
             <p>{t('settings.about.version')}: {appVersion || '?'}</p>
-            <p className="text-xs text-gray-400">{t('settings.update.auto_desc')}</p>
+            <p className="text-xs text-gray-500">{t('settings.update.auto_desc')}</p>
           </div>
         </div>
 

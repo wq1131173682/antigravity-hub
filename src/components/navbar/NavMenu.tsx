@@ -35,7 +35,7 @@ export function NavMenu({ navItems }: NavMenuProps) {
                             rounded-full 
                             text-sm 
                             font-medium 
-                            transition-all 
+                            transition-colors 
                             whitespace-nowrap
                             ${isActive(location.pathname, item.path)
                                 ? 'bg-gray-900 text-white shadow-sm dark:bg-white dark:text-gray-900'
@@ -58,7 +58,7 @@ export function NavMenu({ navItems }: NavMenuProps) {
                         className={`
                             p-2
                             rounded-full
-                            transition-all
+                            transition-colors
                             ${isActive(location.pathname, item.path)
                                 ? 'bg-gray-900 text-white shadow-sm dark:bg-white dark:text-gray-900'
                                 : 'text-gray-700 hover:text-gray-900 hover:bg-gray-200 dark:text-gray-400 dark:hover:text-base-content dark:hover:bg-base-100'
@@ -81,7 +81,7 @@ export function NavMenu({ navItems }: NavMenuProps) {
                         className={`
                             p-2
                             rounded-full
-                            transition-all
+                            transition-colors
                             ${isActive(location.pathname, item.path)
                                 ? 'bg-gray-900 text-white shadow-sm dark:bg-white dark:text-gray-900'
                                 : 'text-gray-700 hover:text-gray-900 hover:bg-gray-200 dark:text-gray-400 dark:hover:text-base-content dark:hover:bg-base-100'
@@ -104,7 +104,7 @@ export function NavMenu({ navItems }: NavMenuProps) {
                         className={`
                             p-2
                             rounded-full
-                            transition-all
+                            transition-colors
                             ${isActive(location.pathname, item.path)
                                 ? 'bg-gray-900 text-white shadow-sm dark:bg-white dark:text-gray-900'
                                 : 'text-gray-700 hover:text-gray-900 hover:bg-gray-200 dark:text-gray-400 dark:hover:text-base-content dark:hover:bg-base-100'

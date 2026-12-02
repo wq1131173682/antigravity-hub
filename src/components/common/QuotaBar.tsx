@@ -64,13 +64,13 @@ export function QuotaBar({
     <div className={className}>
       {label && (
         <div className="flex items-baseline justify-between mb-1">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300">
             {label}
           </span>
           {displayValue && (
             <span className={`text-xs font-mono font-bold tabular-nums ${textCls}`}>
               {format(used)}
-              <span className="text-gray-400 dark:text-gray-500 font-normal">/{format(limit)}</span>
+              <span className="text-gray-500 dark:text-gray-400 font-normal">/{format(limit)}</span>
             </span>
           )}
         </div>

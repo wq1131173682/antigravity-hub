@@ -81,7 +81,7 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
           <ModelIcon size={18} className="flex-shrink-0" />
         ) : (
           <div className="w-[18px] h-[18px] flex-shrink-0 rounded bg-gray-200 dark:bg-base-300 flex items-center justify-center">
-            <span className="text-[9px] font-bold text-gray-500 dark:text-gray-400">M</span>
+            <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">M</span>
           </div>
         )}
 
@@ -98,7 +98,7 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
                 its own line so it is never confused with the display name. */}
             {namespacedId && (
               <span
-                className="text-[9px] font-mono text-gray-400 dark:text-gray-500 truncate flex-shrink-0 max-w-[45%]"
+                className="text-[11px] font-mono text-gray-500 dark:text-gray-400 truncate flex-shrink-0 max-w-[45%]"
                 title={namespacedId}
               >
                 {namespacedId}
@@ -106,7 +106,7 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
             )}
             {/* Exceeded badge */}
             {usageLoaded && exceededCount > 0 && (
-              <span className="flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-[10px] font-bold flex-shrink-0">
+              <span className="flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-[11px] font-bold flex-shrink-0">
                 <AlertTriangle className="w-2.5 h-2.5" />
                 {exceededCount}
               </span>
@@ -117,7 +117,7 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
         {/* Availability badge */}
         {usageLoaded ? (
           <span
-            className={`text-[10px] font-mono px-2 py-0.5 rounded-full flex-shrink-0 ${
+            className={`text-[11px] font-mono px-2 py-0.5 rounded-full flex-shrink-0 ${
               allExhausted
                 ? 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400'
                 : exceededCount > 0
@@ -128,12 +128,12 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
             {availableCount}/{totalCount}
           </span>
         ) : (
-          <span className="text-[10px] text-gray-400 dark:text-gray-500 flex-shrink-0">…</span>
+          <span className="text-[11px] text-gray-500 dark:text-gray-400 flex-shrink-0">…</span>
         )}
 
         {/* Expand arrow */}
         <ChevronDown
-          className={`w-3.5 h-3.5 text-gray-400 transition-transform flex-shrink-0 ${
+          className={`w-3.5 h-3.5 text-gray-500 transition-transform flex-shrink-0 ${
             expanded ? 'rotate-180' : ''
           }`}
         />
@@ -190,11 +190,11 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
                 {/* Key ID row */}
                 <div className="flex items-center gap-1.5 mb-1">
                   <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${rowDotCls}`} />
-                  <span className="text-[10px] font-mono text-gray-500 dark:text-gray-400 truncate">
+                  <span className="text-[11px] font-mono text-gray-500 dark:text-gray-400 truncate">
                     {u.key_id.slice(0, 10)}…{u.key_id.slice(-4)}
                   </span>
                   {isDisabled && (
-                    <span className="text-[9px] px-1 py-0.5 rounded bg-red-100 dark:bg-red-900/30 text-red-500 dark:text-red-400 font-medium">
+                    <span className="text-[11px] px-1 py-0.5 rounded bg-red-100 dark:bg-red-900/30 text-red-500 dark:text-red-400 font-medium">
                       disabled
                     </span>
                   )}
@@ -205,9 +205,9 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
                   {/* 5h */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between mb-0.5">
-                      <span className={`text-[9px] font-semibold uppercase tracking-wider ${STATUS_TEXT[status5h]}`}>5h</span>
-                      <span className={`text-[9px] font-mono tabular-nums ${STATUS_TEXT[status5h]}`}>
-                        {u.five_hour.count}<span className="text-gray-400 dark:text-gray-500">/{formatLimit(model.per_5hour)}</span>
+                      <span className={`text-[11px] font-semibold uppercase tracking-wider ${STATUS_TEXT[status5h]}`}>5h</span>
+                      <span className={`text-[11px] font-mono tabular-nums ${STATUS_TEXT[status5h]}`}>
+                        {u.five_hour.count}<span className="text-gray-500 dark:text-gray-400">/{formatLimit(model.per_5hour)}</span>
                       </span>
                     </div>
                     <div className="h-1 w-full rounded-full overflow-hidden bg-gray-100 dark:bg-base-300">
@@ -221,9 +221,9 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
                   {/* Day */}
                   <div className="w-20 flex-shrink-0">
                     <div className="flex items-center justify-between mb-0.5">
-                      <span className={`text-[9px] font-semibold uppercase tracking-wider ${STATUS_TEXT[statusDay]}`}>D</span>
-                      <span className={`text-[9px] font-mono tabular-nums ${STATUS_TEXT[statusDay]}`}>
-                        {u.day.count}<span className="text-gray-400 dark:text-gray-500">/{formatLimit(model.per_day)}</span>
+                      <span className={`text-[11px] font-semibold uppercase tracking-wider ${STATUS_TEXT[statusDay]}`}>D</span>
+                      <span className={`text-[11px] font-mono tabular-nums ${STATUS_TEXT[statusDay]}`}>
+                        {u.day.count}<span className="text-gray-500 dark:text-gray-400">/{formatLimit(model.per_day)}</span>
                       </span>
                     </div>
                     <div className="h-1 w-full rounded-full overflow-hidden bg-gray-100 dark:bg-base-300">
@@ -240,9 +240,9 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
                   {/* Month */}
                   <div className="w-20 flex-shrink-0">
                     <div className="flex items-center justify-between mb-0.5">
-                      <span className={`text-[9px] font-semibold uppercase tracking-wider ${STATUS_TEXT[statusMon]}`}>M</span>
-                      <span className={`text-[9px] font-mono tabular-nums ${STATUS_TEXT[statusMon]}`}>
-                        {u.month.count}<span className="text-gray-400 dark:text-gray-500">/{formatLimit(model.per_month)}</span>
+                      <span className={`text-[11px] font-semibold uppercase tracking-wider ${STATUS_TEXT[statusMon]}`}>M</span>
+                      <span className={`text-[11px] font-mono tabular-nums ${STATUS_TEXT[statusMon]}`}>
+                        {u.month.count}<span className="text-gray-500 dark:text-gray-400">/{formatLimit(model.per_month)}</span>
                       </span>
                     </div>
                     <div className="h-1 w-full rounded-full overflow-hidden bg-gray-100 dark:bg-base-300">
@@ -265,7 +265,7 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
       {/* Expanded but no usage loaded */}
       {expanded && !usageLoaded && (
         <div className="px-3 py-2 border-t border-gray-100/60 dark:border-base-300/60">
-          <div className="text-[10px] text-gray-400 dark:text-gray-500 text-center flex items-center justify-center gap-1">
+          <div className="text-[11px] text-gray-500 dark:text-gray-400 text-center flex items-center justify-center gap-1">
             <Hash className="w-3 h-3" />
             No usage data yet
           </div>

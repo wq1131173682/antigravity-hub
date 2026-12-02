@@ -15,7 +15,7 @@ Stack: React 19 + TypeScript, Tailwind CSS 3.4, daisyUI 5.5, lucide-react icons.
 One variable owns the app background:
 
 ```css
-:root      { --app-canvas: #FAFBFC; }   /* light */
+:root      { --app-canvas: #F1F3F6; }   /* light */
 html.dark  { --app-canvas: #1d232a; }   /* dark  */
 ```
 
@@ -162,6 +162,9 @@ guard automatically — do not add JS animations that bypass it.
   in the always-on-top Mini View window.
 - `size-*` for square elements instead of `w-* h-*`.
 - Card = `rounded-xl border shadow-sm`. Reserve `border-dashed` for empty states.
+- A card edge is `border-gray-200 dark:border-base-300`. At `border-gray-100`
+  the boundary measured ~1.10:1 against the canvas and read as no border; keep
+  the softer token for dividers *inside* a card.
 - Empty states carry **one clear next action**. See `Accounts` (no platforms →
   add platform; no models → add or import; no keys → add key) and the Dashboard
   no-platforms panel.

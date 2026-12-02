@@ -114,7 +114,7 @@ export default function MiniView() {
                             {proxyRunning ? t('mini.running') : t('mini.stopped')}
                         </span>
                         {version && (
-                            <span className="text-[10px] font-mono text-gray-400 dark:text-gray-500">
+                            <span className="text-[11px] font-mono text-gray-500 dark:text-gray-400">
                                 v{version}
                             </span>
                         )}
@@ -176,9 +176,9 @@ export default function MiniView() {
 function Metric({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value: string }) {
     return (
         <div className="flex items-center gap-2 rounded-lg px-2.5 py-2 bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/5 min-w-0">
-            <Icon size={14} className="text-gray-400 dark:text-gray-500 shrink-0" />
+            <Icon size={14} className="text-gray-500 dark:text-gray-400 shrink-0" />
             <div className="min-w-0">
-                <div className="text-[9px] uppercase tracking-wide text-gray-400 dark:text-gray-500 truncate">
+                <div className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-gray-400 truncate">
                     {label}
                 </div>
                 <div className="text-sm font-bold text-gray-900 dark:text-base-content tabular-nums leading-tight">

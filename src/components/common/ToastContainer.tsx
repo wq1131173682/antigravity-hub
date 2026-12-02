@@ -40,7 +40,12 @@ const ToastContainer = () => {
     }, [addToast]);
 
     return createPortal(
-        <div className="fixed top-24 right-8 z-toast flex flex-col gap-3 pointer-events-none">
+        <div
+            className="fixed top-24 right-4 sm:right-8 z-toast flex flex-col gap-3 pointer-events-none"
+            role="status"
+            aria-live="polite"
+            aria-atomic="false"
+        >
             <div className="flex flex-col gap-3 pointer-events-auto">
                 {toasts.map(toast => (
                     <Toast

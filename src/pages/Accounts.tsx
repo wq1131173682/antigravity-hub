@@ -4,6 +4,7 @@ import { usePlatformStore } from '../stores/usePlatformStore';
 import type { Model, Platform } from '../types/platform';
 import type { TestModelResult, UpstreamModelInfo } from '../services/platformService';
 import { showToast } from '../components/common/ToastContainer';
+import Dialog from '../components/common/Dialog';
 import { QuotaBar } from '../components/common/QuotaBar';
 import ModalDialog from '../components/common/ModalDialog';
 import {
@@ -49,11 +50,10 @@ function AddModelDialog({ open, onClose, platformId }: { open: boolean; onClose:
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-overlay flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div className="bg-white dark:bg-base-100 rounded-xl shadow-xl w-full max-w-md mx-4 p-5 border border-gray-200 dark:border-base-300" onClick={e => e.stopPropagation()}>
+    <Dialog open={open} onClose={onClose} labelledBy="add-model-title" className="max-w-md">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="font-bold text-gray-900 dark:text-base-content">{t('accounts.add_model')}</h3>
-          <button className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
+          <h3 id="add-model-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.add_model')}</h3>
+          <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
         </div>
         <div className="space-y-3">
           <div>
@@ -81,13 +81,13 @@ function AddModelDialog({ open, onClose, platformId }: { open: boolean; onClose:
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-                上下文大小 / Context <span className="text-gray-400 font-normal">(max_input_tokens)</span>
+                上下文大小 / Context <span className="text-gray-500 font-normal">(max_input_tokens)</span>
               </label>
               <input type="number" min="0" step="1" className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none font-mono" value={maxInputTokens} onChange={e => setMaxInputTokens(e.target.value)} placeholder="1048576" />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-                输出上限 / Output <span className="text-gray-400 font-normal">(max_output_tokens)</span>
+                输出上限 / Output <span className="text-gray-500 font-normal">(max_output_tokens)</span>
               </label>
               <input type="number" min="0" step="1" className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none font-mono" value={maxOutputTokens} onChange={e => setMaxOutputTokens(e.target.value)} placeholder="65536" />
             </div>
@@ -97,8 +97,7 @@ function AddModelDialog({ open, onClose, platformId }: { open: boolean; onClose:
           <button className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-base-300 rounded-lg transition-colors" onClick={onClose}>{t('common.cancel')}</button>
           <button className={`px-4 py-2 text-sm text-white rounded-lg transition-colors ${saving ? 'bg-blue-400' : 'bg-blue-500 hover:bg-blue-600'}`} onClick={handleSave} disabled={saving}>{saving ? t('common.saving') : t('common.save')}</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -141,11 +140,10 @@ function EditModelQuotaDialog({ open, onClose, model }: { open: boolean; onClose
 
   if (!open || !model) return null;
   return (
-    <div className="fixed inset-0 z-overlay flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div className="bg-white dark:bg-base-100 rounded-xl shadow-xl w-full max-w-md mx-4 p-5 border border-gray-200 dark:border-base-300" onClick={e => e.stopPropagation()}>
+    <Dialog open={open} onClose={onClose} labelledBy="edit-model-title" className="max-w-md">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="font-bold text-gray-900 dark:text-base-content">{t('accounts.edit_model_quotas')} - {model.display_name || model.model_name}</h3>
-          <button className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
+          <h3 id="edit-model-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.edit_model_quotas')} - {model.display_name || model.model_name}</h3>
+          <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
         </div>
         <div className="space-y-3">
           <div className="grid grid-cols-3 gap-3">
@@ -165,13 +163,13 @@ function EditModelQuotaDialog({ open, onClose, model }: { open: boolean; onClose
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-                上下文大小 / Context <span className="text-gray-400 font-normal">(max_input_tokens)</span>
+                上下文大小 / Context <span className="text-gray-500 font-normal">(max_input_tokens)</span>
               </label>
               <input type="number" min="0" step="1" className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none font-mono" value={maxInputTokens} onChange={e => setMaxInputTokens(e.target.value)} placeholder="1048576" />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-                输出上限 / Output <span className="text-gray-400 font-normal">(max_output_tokens)</span>
+                输出上限 / Output <span className="text-gray-500 font-normal">(max_output_tokens)</span>
               </label>
               <input type="number" min="0" step="1" className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none font-mono" value={maxOutputTokens} onChange={e => setMaxOutputTokens(e.target.value)} placeholder="65536" />
             </div>
@@ -181,8 +179,7 @@ function EditModelQuotaDialog({ open, onClose, model }: { open: boolean; onClose
           <button className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-base-300 rounded-lg transition-colors" onClick={onClose}>{t('common.cancel')}</button>
           <button className={`px-4 py-2 text-sm text-white rounded-lg transition-colors ${saving ? 'bg-blue-400' : 'bg-blue-500 hover:bg-blue-600'}`} onClick={handleSave} disabled={saving}>{saving ? t('common.saving') : t('common.save')}</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -217,11 +214,10 @@ function AddKeyDialog({ open, onClose, platformId }: { open: boolean; onClose: (
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-overlay flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div className="bg-white dark:bg-base-100 rounded-xl shadow-xl w-full max-w-md mx-4 p-5 border border-gray-200 dark:border-base-300" onClick={e => e.stopPropagation()}>
+    <Dialog open={open} onClose={onClose} labelledBy="add-key-title" className="max-w-md">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="font-bold text-gray-900 dark:text-base-content">{t('accounts.add_key')}</h3>
-          <button className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
+          <h3 id="add-key-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.add_key')}</h3>
+          <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
         </div>
         <div className="space-y-3">
           <div>
@@ -237,8 +233,7 @@ function AddKeyDialog({ open, onClose, platformId }: { open: boolean; onClose: (
           <button className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-base-300 rounded-lg transition-colors" onClick={onClose}>{t('common.cancel')}</button>
           <button className={`px-4 py-2 text-sm text-white rounded-lg transition-colors ${saving ? 'bg-blue-400' : 'bg-blue-500 hover:bg-blue-600'}`} onClick={handleSave} disabled={saving}>{saving ? t('common.saving') : t('common.save')}</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -266,20 +261,19 @@ function AssignKeyDialog({ open, onClose, modelId, platformId }: { open: boolean
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-overlay flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div className="bg-white dark:bg-base-100 rounded-xl shadow-xl w-full max-w-md mx-4 p-5 border border-gray-200 dark:border-base-300" onClick={e => e.stopPropagation()}>
+    <Dialog open={open} onClose={onClose} labelledBy="assign-key-title" className="max-w-md">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="font-bold text-gray-900 dark:text-base-content">{t('accounts.assign_key')}</h3>
-          <button className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
+          <h3 id="assign-key-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.assign_key')}</h3>
+          <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
         </div>
         {availableKeys.length === 0 ? (
-          <p className="text-sm text-gray-400 text-center py-6">{t('accounts.no_available_keys')}</p>
+          <p className="text-sm text-gray-500 text-center py-6">{t('accounts.no_available_keys')}</p>
         ) : (
           <div className="space-y-1 max-h-60 overflow-y-auto">
             {availableKeys.map(k => (
               <div key={k.id} className="flex items-center justify-between px-3 py-2 rounded-lg hover:bg-gray-50 dark:hover:bg-base-200">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Key className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                  <Key className="w-3.5 h-3.5 text-gray-500 shrink-0" />
                   <span className="text-sm text-gray-700 dark:text-gray-300 truncate">{k.name}</span>
                 </div>
                 <button
@@ -300,8 +294,7 @@ function AssignKeyDialog({ open, onClose, modelId, platformId }: { open: boolean
         <div className="flex justify-end mt-4">
           <button className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-base-300 rounded-lg transition-colors" onClick={onClose}>{t('common.close')}</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -338,7 +331,7 @@ function TestModelButton({ platformId, modelName, displayName, testModel: testMo
       className={`p-1.5 rounded-lg transition-colors ${
         testing
           ? 'text-blue-400 bg-blue-50 dark:bg-blue-900/20'
-          : 'text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20'
+          : 'text-gray-500 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20'
       }`}
       onClick={handleTest}
       disabled={testing}
@@ -463,7 +456,7 @@ function Accounts() {
   return (
     <div className="h-full w-full flex overflow-hidden">
       {/* Left: Platform Tree */}
-      <div className="w-64 min-w-[200px] bg-white dark:bg-base-100 border-r border-gray-200 dark:border-base-300 flex flex-col overflow-hidden">
+      <div className="w-56 md:w-64 shrink-0 bg-white dark:bg-base-100 border-r border-gray-200 dark:border-base-300 flex flex-col overflow-hidden">
         <div className="p-3 border-b border-gray-100 dark:border-base-300 flex items-center justify-between">
           <h2 className="font-bold text-sm text-gray-900 dark:text-base-content">{t('accounts.platforms')}</h2>
           <button className="p-1.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors" onClick={() => setShowAddPlatform(true)} title={t('accounts.add_platform')} aria-label={t('accounts.add_platform')}><Plus className="w-4 h-4" /></button>
@@ -472,7 +465,7 @@ function Accounts() {
           {platforms.length === 0 && (
             <div className="text-center py-8 px-2">
               <Server className="w-8 h-8 mx-auto text-gray-300 dark:text-gray-600 mb-2" />
-              <p className="text-xs text-gray-400 mb-3 text-pretty">{t('accounts.no_platforms')}</p>
+              <p className="text-xs text-gray-500 mb-3 text-pretty">{t('accounts.no_platforms')}</p>
               <button
                 className="px-3 py-1.5 text-xs font-medium text-white bg-blue-500 hover:bg-blue-600 rounded-lg transition-colors"
                 onClick={() => setShowAddPlatform(true)}
@@ -506,14 +499,14 @@ function Accounts() {
               <div className="flex items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 shrink-0 pr-1">
                 <button
                   type="button"
-                  className="p-1 text-gray-400 hover:text-blue-500 transition-colors rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="p-1 text-gray-500 hover:text-blue-500 transition-colors rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   onClick={() => { setEditingPlatform(p); setShowEditPlatform(true); }}
                   title={t('accounts.edit_platform')}
                   aria-label={t('accounts.edit_platform')}
                 ><Edit3 className="w-3.5 h-3.5" /></button>
                 <button
                   type="button"
-                  className="p-1 text-gray-400 hover:text-red-500 transition-colors rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="p-1 text-gray-500 hover:text-red-500 transition-colors rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   onClick={() => setDeleteConfirm({ type: 'platform', id: p.id })}
                   title={t('common.delete')}
                   aria-label={t('common.delete')}
@@ -527,7 +520,7 @@ function Accounts() {
       {/* Right: Models + Keys */}
       <div className="flex-1 overflow-y-auto bg-gray-50 dark:bg-base-200">
         {!selectedPlatform ? (
-          <div className="flex items-center justify-center h-full text-gray-400 dark:text-gray-500 text-sm">
+          <div className="flex items-center justify-center h-full text-gray-500 dark:text-gray-400 text-sm">
             <div className="text-center max-w-xs px-4">
               <Server className="w-12 h-12 mx-auto mb-3 opacity-40" />
               <p className="mb-4 text-pretty">{t('accounts.select_platform')}</p>
@@ -547,7 +540,7 @@ function Accounts() {
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div>
                 <h2 className="text-lg font-bold text-gray-900 dark:text-base-content">{selectedPlatform.name}</h2>
-                <p className="text-xs text-gray-400 font-mono mt-0.5">{selectedPlatform.base_url}</p>
+                <p className="text-xs text-gray-500 font-mono mt-0.5">{selectedPlatform.base_url}</p>
               </div>
               <div className="flex items-center gap-2">
                 <button className="px-3 py-1.5 bg-white dark:bg-base-100 text-gray-700 dark:text-gray-300 text-xs font-medium rounded-lg border border-gray-200 dark:border-base-300 hover:bg-gray-50 dark:hover:bg-base-200 transition-colors flex items-center gap-1.5 shadow-sm" onClick={() => setShowAddKey(true)}>
@@ -556,7 +549,7 @@ function Accounts() {
                 <button className="px-3 py-1.5 bg-blue-500 text-white text-xs font-medium rounded-lg hover:bg-blue-600 transition-colors flex items-center gap-1.5 shadow-sm" onClick={() => setShowAddModel(true)}>
                   <Layers className="w-3.5 h-3.5" /> {t('accounts.add_model')}
                 </button>
-                <button className="px-3 py-1.5 bg-emerald-500 text-white text-xs font-medium rounded-lg hover:bg-emerald-600 transition-colors flex items-center gap-1.5 shadow-sm" onClick={() => setShowImportModels(true)} title={t('accounts.import_models')}>
+                <button className="px-3 py-1.5 bg-white dark:bg-base-100 text-gray-700 dark:text-gray-300 text-xs font-medium rounded-lg border border-gray-200 dark:border-base-300 hover:bg-gray-50 dark:hover:bg-base-200 transition-colors flex items-center gap-1.5" onClick={() => setShowImportModels(true)} title={t('accounts.import_models')}>
                   <Download className="w-3.5 h-3.5" /> {t('accounts.import_models')}
                 </button>
               </div>
@@ -588,7 +581,7 @@ function Accounts() {
                 </div>
               </div>
               {platformModels.length === 0 ? (
-                <div className="bg-white dark:bg-base-100 rounded-xl p-8 shadow-sm border border-gray-100 dark:border-base-200 text-center">
+                <div className="bg-white dark:bg-base-100 rounded-xl p-8 shadow-sm border border-gray-200 dark:border-base-300 text-center">
                   <Layers className="w-10 h-10 mx-auto text-gray-300 dark:text-gray-600 mb-2" />
                   <p className="text-sm text-gray-500 dark:text-gray-400 mb-4 text-pretty">{t('accounts.no_models')}</p>
                   <div className="flex items-center justify-center gap-2">
@@ -613,12 +606,12 @@ function Accounts() {
                     const assignedKeyIds = new Set(modelKeyIds[model.id] || []);
                     const assignedKeys = platformKeys.filter(k => assignedKeyIds.has(k.id));
                     return (
-                      <div key={model.id} className="bg-white dark:bg-base-100 rounded-xl shadow-sm border border-gray-100 dark:border-base-200 overflow-hidden">
+                      <div key={model.id} className="bg-white dark:bg-base-100 rounded-xl shadow-sm border border-gray-200 dark:border-base-300 overflow-hidden">
                         {/* Model header */}
                         <div className="px-4 py-3 border-b border-gray-100 dark:border-base-200 flex items-center justify-between">
                           <div className="flex items-center gap-2 min-w-0">
                             <button
-                              className={`p-0.5 rounded transition-colors shrink-0 ${selectedModelIds.has(model.id) ? 'text-blue-500' : 'text-gray-300 hover:text-gray-400'}`}
+                              className={`p-0.5 rounded transition-colors shrink-0 ${selectedModelIds.has(model.id) ? 'text-blue-500' : 'text-gray-300 hover:text-gray-500'}`}
                               onClick={() => setSelectedModelIds(prev => {
                                 const next = new Set(prev);
                                 if (next.has(model.id)) next.delete(model.id); else next.add(model.id);
@@ -630,7 +623,7 @@ function Accounts() {
                             </button>
                             <Layers className="w-4 h-4 text-blue-500 shrink-0" />
                             <span className="font-medium text-sm text-gray-900 dark:text-base-content">{model.display_name || model.model_name}</span>
-                            <span className="text-xs text-gray-400 font-mono">{model.model_name}</span>
+                            <span className="text-xs text-gray-500 font-mono">{model.model_name}</span>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <TestModelButton
@@ -639,13 +632,13 @@ function Accounts() {
                               displayName={model.display_name || model.model_name}
                               testModel={testModel}
                             />
-                            <button className="p-1.5 text-gray-400 hover:text-blue-500 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors" onClick={() => { setEditingModel(model); setShowEditQuota(true); }} title={t('accounts.edit_model_quotas')} aria-label={t('accounts.edit_model_quotas')}>
+                            <button className="p-1.5 text-gray-500 hover:text-blue-500 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors" onClick={() => { setEditingModel(model); setShowEditQuota(true); }} title={t('accounts.edit_model_quotas')} aria-label={t('accounts.edit_model_quotas')}>
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
-                            <button className="p-1.5 text-gray-400 hover:text-blue-500 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors" onClick={() => setAssigningModelId(model.id)} title={t('accounts.assign_key')} aria-label={t('accounts.assign_key')}>
+                            <button className="p-1.5 text-gray-500 hover:text-blue-500 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors" onClick={() => setAssigningModelId(model.id)} title={t('accounts.assign_key')} aria-label={t('accounts.assign_key')}>
                               <Link2 className="w-3.5 h-3.5" />
                             </button>
-                            <button className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors" onClick={() => setDeleteConfirm({ type: 'model', id: model.id })} title={t('common.delete')} aria-label={t('common.delete')}>
+                            <button className="p-1.5 text-gray-500 hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors" onClick={() => setDeleteConfirm({ type: 'model', id: model.id })} title={t('common.delete')} aria-label={t('common.delete')}>
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
@@ -668,9 +661,9 @@ function Accounts() {
 
                         {/* Associated keys */}
                         <div className="px-4 py-2">
-                          <p className="text-xs text-gray-400 mb-2">{t('accounts.assigned_keys')} ({assignedKeys.length})</p>
+                          <p className="text-xs text-gray-500 mb-2">{t('accounts.assigned_keys')} ({assignedKeys.length})</p>
                           {assignedKeys.length === 0 ? (
-                            <p className="text-xs text-gray-400 italic">{t('accounts.no_assigned_keys')}</p>
+                            <p className="text-xs text-gray-500 italic">{t('accounts.no_assigned_keys')}</p>
                           ) : (
                             <div className="space-y-1.5">
                               {assignedKeys.map(k => {
@@ -678,17 +671,17 @@ function Accounts() {
                                 return (
                                   <div key={k.id} className="flex items-center justify-between px-2.5 py-1.5 bg-gray-50 dark:bg-base-300 rounded-lg">
                                     <div className="flex items-center gap-2 min-w-0">
-                                      <Key className={`w-3 h-3 shrink-0 ${k.disabled ? 'text-gray-400' : 'text-blue-500'}`} />
+                                      <Key className={`w-3 h-3 shrink-0 ${k.disabled ? 'text-gray-500' : 'text-blue-500'}`} />
                                       <span className="text-xs font-medium text-gray-700 dark:text-gray-300 truncate">{k.name}</span>
-                                      <span className={`px-1 py-0.5 text-[10px] font-medium rounded ${
+                                      <span className={`px-1 py-0.5 text-[11px] font-medium rounded ${
                                         k.disabled ? 'bg-red-50 dark:bg-red-900/20 text-red-500' : 'bg-green-50 dark:bg-green-900/20 text-green-600'
                                       }`}>{k.disabled ? t('accounts.disabled') : t('accounts.active')}</span>
                                     </div>
                                     <div className="flex items-center gap-3">
-                                      <span className="text-[10px] text-gray-400">
+                                      <span className="text-[11px] text-gray-500">
                                         {t('quota.used_count').replace('{used}', String(keyUsage?.five_hour?.count || 0))}/{model.per_5hour || '-'}
                                       </span>
-                                      <button className="p-1 text-gray-400 hover:text-red-500 transition-colors" onClick={() => handleDisassociate(k.id, model.id)} title={t('accounts.remove_key')}>
+                                      <button className="p-1 text-gray-500 hover:text-red-500 transition-colors" onClick={() => handleDisassociate(k.id, model.id)} title={t('accounts.remove_key')}>
                                         <Unlink className="w-3 h-3" />
                                       </button>
                                     </div>
@@ -711,7 +704,7 @@ function Accounts() {
                 <Key className="w-4 h-4" /> {t('accounts.all_keys')} ({platformKeys.length})
               </h3>
               {platformKeys.length === 0 ? (
-                <div className="bg-white dark:bg-base-100 rounded-xl p-8 shadow-sm border border-gray-100 dark:border-base-200 text-center">
+                <div className="bg-white dark:bg-base-100 rounded-xl p-8 shadow-sm border border-gray-200 dark:border-base-300 text-center">
                   <Key className="w-10 h-10 mx-auto text-gray-300 dark:text-gray-600 mb-2" />
                   <p className="text-sm text-gray-500 dark:text-gray-400 mb-4 text-pretty">{t('accounts.no_keys')}</p>
                   <button
@@ -732,7 +725,7 @@ function Accounts() {
                         <div className="px-4 py-3">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2 min-w-0">
-                              <Key className={`w-4 h-4 shrink-0 ${k.disabled ? 'text-gray-400' : 'text-blue-500'}`} />
+                              <Key className={`w-4 h-4 shrink-0 ${k.disabled ? 'text-gray-500' : 'text-blue-500'}`} />
                               <span className="font-medium text-sm text-gray-900 dark:text-base-content">{k.name}</span>
                               <span className={`px-1.5 py-0.5 text-xs font-medium rounded ${
                                 k.disabled
@@ -742,7 +735,7 @@ function Accounts() {
                               {assignedToModels.length > 0 && (
                                 <div className="flex gap-1">
                                   {assignedToModels.map(m => (
-                                    <span key={m.id} className="px-1.5 py-0.5 text-[10px] bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded font-medium">
+                                    <span key={m.id} className="px-1.5 py-0.5 text-[11px] bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded font-medium">
                                       {m.display_name || m.model_name}
                                     </span>
                                   ))}
@@ -751,17 +744,17 @@ function Accounts() {
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
                               {k.disabled && k.disabled_until && (
-                                <span className="text-xs text-gray-400 hidden sm:inline">{new Date(k.disabled_until * 1000).toLocaleTimeString()}</span>
+                                <span className="text-xs text-gray-500 hidden sm:inline">{new Date(k.disabled_until * 1000).toLocaleTimeString()}</span>
                               )}
-                              <button className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-base-300 transition-colors" onClick={() => toggleShowKey(k.id)} title={showKeyValues.has(k.id) ? t('common.hide') : t('common.show')} aria-label={showKeyValues.has(k.id) ? t('common.hide') : t('common.show')}>
+                              <button className="p-1.5 text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-base-300 transition-colors" onClick={() => toggleShowKey(k.id)} title={showKeyValues.has(k.id) ? t('common.hide') : t('common.show')} aria-label={showKeyValues.has(k.id) ? t('common.hide') : t('common.show')}>
                                 {showKeyValues.has(k.id) ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                               </button>
                               <button className={`p-1.5 rounded-lg transition-colors ${
-                                k.disabled ? 'text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20' : 'text-gray-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-900/20'
+                                k.disabled ? 'text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20' : 'text-gray-500 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-900/20'
                               }`} onClick={() => handleToggleKey(k.id, k.disabled)} title={k.disabled ? t('accounts.enable_key') : t('accounts.disable_key')} aria-label={k.disabled ? t('accounts.enable_key') : t('accounts.disable_key')}>
                                 {k.disabled ? <Power className="w-3.5 h-3.5" /> : <PowerOff className="w-3.5 h-3.5" />}
                               </button>
-                              <button className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors" onClick={() => selectedPlatformId && setDeleteConfirm({ type: 'key', id: k.id, platformId: selectedPlatformId })} title={t('common.delete')} aria-label={t('common.delete')}>
+                              <button className="p-1.5 text-gray-500 hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors" onClick={() => selectedPlatformId && setDeleteConfirm({ type: 'key', id: k.id, platformId: selectedPlatformId })} title={t('common.delete')} aria-label={t('common.delete')}>
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
@@ -891,11 +884,10 @@ function EditPlatformDialog({ open, onClose, platform }: { open: boolean; onClos
 
   if (!open || !platform) return null;
   return (
-    <div className="fixed inset-0 z-overlay flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div className="bg-white dark:bg-base-100 rounded-xl shadow-xl w-full max-w-md mx-4 p-5 border border-gray-200 dark:border-base-300" onClick={e => e.stopPropagation()}>
+    <Dialog open={open} onClose={onClose} labelledBy="edit-platform-title" className="max-w-md">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="font-bold text-gray-900 dark:text-base-content">{t('accounts.edit_platform')}</h3>
-          <button className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
+          <h3 id="edit-platform-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.edit_platform')}</h3>
+          <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
         </div>
         <div className="space-y-3">
           <div>
@@ -909,15 +901,14 @@ function EditPlatformDialog({ open, onClose, platform }: { open: boolean; onClos
           <div>
             <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('accounts.path_prefix')}</label>
             <input className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none" value={pathPrefix} onChange={e => setPathPrefix(sanitizePathPrefix(e.target.value))} placeholder="gemini" />
-            <p className="text-xs text-gray-400 mt-1">{t('accounts.path_prefix_hint').replace('{prefix}', pathPrefix || 'gemini')}</p>
+            <p className="text-xs text-gray-500 mt-1">{t('accounts.path_prefix_hint').replace('{prefix}', pathPrefix || 'gemini')}</p>
           </div>
         </div>
         <div className="flex justify-end gap-2 mt-5">
           <button className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-base-300 rounded-lg transition-colors" onClick={onClose}>{t('common.cancel')}</button>
           <button className={`px-4 py-2 text-sm text-white rounded-lg transition-colors ${saving ? 'bg-blue-400' : 'bg-blue-500 hover:bg-blue-600'}`} onClick={handleSave} disabled={saving}>{saving ? t('common.saving') : t('common.save')}</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -992,15 +983,14 @@ function ImportModelsDialog({ open, onClose, platformId }: { open: boolean; onCl
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-overlay flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div className="bg-white dark:bg-base-100 rounded-xl shadow-xl w-full max-w-lg mx-4 p-5 border border-gray-200 dark:border-base-300 max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
+    <Dialog open={open} onClose={onClose} labelledBy="import-models-title" className="max-w-lg max-h-[80vh] flex flex-col">
         <div className="flex justify-between items-center mb-3">
-          <h3 className="font-bold text-gray-900 dark:text-base-content">{t('accounts.import_models')}</h3>
-          <button className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
+          <h3 id="import-models-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.import_models')}</h3>
+          <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
         </div>
 
         <div className="relative mb-3">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none"
             value={search}
@@ -1010,7 +1000,7 @@ function ImportModelsDialog({ open, onClose, platformId }: { open: boolean; onCl
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-10 text-gray-400 text-sm">
+          <div className="flex items-center justify-center py-10 text-gray-500 text-sm">
             <Loader2 className="w-5 h-5 animate-spin mr-2" /> {t('common.loading')}
           </div>
         ) : error ? (
@@ -1021,18 +1011,18 @@ function ImportModelsDialog({ open, onClose, platformId }: { open: boolean; onCl
             </button>
           </div>
         ) : models.length === 0 ? (
-          <p className="text-sm text-gray-400 text-center py-8">{t('accounts.no_upstream_models')}</p>
+          <p className="text-sm text-gray-500 text-center py-8">{t('accounts.no_upstream_models')}</p>
         ) : (
           <>
             <div className="flex items-center justify-between mb-2">
-              <p className="text-xs text-gray-400">{t('accounts.upstream_models_count').replace('{count}', String(models.length))}</p>
+              <p className="text-xs text-gray-500">{t('accounts.upstream_models_count').replace('{count}', String(models.length))}</p>
               <button className="text-xs text-blue-500 hover:text-blue-600 transition-colors flex items-center gap-1" onClick={toggleAll}>
                 <CheckSquare className="w-3 h-3" /> {selected.size === models.filter(m => !m.already_imported).length && models.some(m => !m.already_imported) ? t('common.deselect_all') : t('common.select_all')}
               </button>
             </div>
             <div className="flex-1 overflow-y-auto space-y-1 border border-gray-100 dark:border-base-300 rounded-lg p-2 min-h-[160px]">
               {filtered.length === 0 ? (
-                <p className="text-sm text-gray-400 text-center py-6">{t('accounts.no_matching_models')}</p>
+                <p className="text-sm text-gray-500 text-center py-6">{t('accounts.no_matching_models')}</p>
               ) : filtered.map(m => (
                 <div
                   key={m.model_name}
@@ -1058,7 +1048,7 @@ function ImportModelsDialog({ open, onClose, platformId }: { open: boolean; onCl
                     <span className="text-sm text-gray-700 dark:text-gray-300 font-mono truncate">{m.model_name}</span>
                   </div>
                   {m.already_imported && (
-                    <span className="px-1.5 py-0.5 text-[10px] bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 rounded font-medium shrink-0">
+                    <span className="px-1.5 py-0.5 text-[11px] bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 rounded font-medium shrink-0">
                       {t('accounts.already_imported')}
                     </span>
                   )}
@@ -1079,8 +1069,7 @@ function ImportModelsDialog({ open, onClose, platformId }: { open: boolean; onCl
             {t('accounts.import_selected').replace('{count}', String(selected.size))}
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -1116,11 +1105,10 @@ function AddPlatformDialog({ open, onClose }: { open: boolean; onClose: () => vo
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-overlay flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div className="bg-white dark:bg-base-100 rounded-xl shadow-xl w-full max-w-md mx-4 p-5 border border-gray-200 dark:border-base-300" onClick={e => e.stopPropagation()}>
+    <Dialog open={open} onClose={onClose} labelledBy="add-platform-title" className="max-w-md">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="font-bold text-gray-900 dark:text-base-content">{t('accounts.add_platform')}</h3>
-          <button className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
+          <h3 id="add-platform-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.add_platform')}</h3>
+          <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
         </div>
         <div className="space-y-3">
           <div>
@@ -1134,15 +1122,14 @@ function AddPlatformDialog({ open, onClose }: { open: boolean; onClose: () => vo
           <div>
             <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('accounts.path_prefix')}</label>
             <input className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none" value={pathPrefix} onChange={e => setPathPrefix(sanitizePathPrefix(e.target.value))} placeholder="openai" />
-            <p className="text-xs text-gray-400 mt-1">{t('accounts.path_prefix_hint').replace('{prefix}', pathPrefix || 'openai')}</p>
+            <p className="text-xs text-gray-500 mt-1">{t('accounts.path_prefix_hint').replace('{prefix}', pathPrefix || 'openai')}</p>
           </div>
         </div>
         <div className="flex justify-end gap-2 mt-5">
           <button className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-base-300 rounded-lg transition-colors" onClick={onClose}>{t('common.cancel')}</button>
           <button className={`px-4 py-2 text-sm text-white rounded-lg transition-colors ${saving ? 'bg-blue-400' : 'bg-blue-500 hover:bg-blue-600'}`} onClick={handleSave} disabled={saving}>{saving ? t('common.saving') : t('common.save')}</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
