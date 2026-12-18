@@ -150,31 +150,6 @@ pub fn delete_platform(
     Ok(())
 }
 
-/// Reorder platforms
-pub fn reorder_platforms(
-    config: &mut crate::models::AppConfig,
-    platform_ids: Vec<String>,
-) -> Result<(), String> {
-    let mut reordered = Vec::new();
-    for (i, id) in platform_ids.iter().enumerate() {
-        if let Some(platform) = config.platforms.iter().find(|p| &p.id == id) {
-            let mut p = platform.clone();
-            p.sort_order = i as i32;
-            reordered.push(p);
-        }
-    }
-    // Add any platforms not in the list
-    for p in &config.platforms {
-        if !platform_ids.contains(&p.id) {
-            let mut p = p.clone();
-            p.sort_order = reordered.len() as i32;
-            reordered.push(p);
-        }
-    }
-    config.platforms = reordered;
-    Ok(())
-}
-
 /// Get data directory
 pub fn get_data_dir() -> Result<PathBuf, String> {
     if let Ok(env_path) = std::env::var("ABV_DATA_DIR") {

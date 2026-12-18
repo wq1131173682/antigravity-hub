@@ -54,17 +54,6 @@ pub async fn delete_platform(platform_id: String) -> Result<(), String> {
     saved
 }
 
-/// Reorder platforms
-#[tauri::command]
-pub async fn reorder_platforms(platform_ids: Vec<String>) -> Result<(), String> {
-    let mut config = modules::config::load_app_config()?;
-    modules::platform_manager::reorder_platforms(&mut config, platform_ids)?;
-    let saved = modules::config::save_app_config(&config);
-    // Reordering changes the order of /v1/models entries.
-    modules::proxy::invalidate_models_cache();
-    saved
-}
-
 // ============================================================================
 // Model Commands
 // ============================================================================
@@ -134,12 +123,6 @@ pub async fn get_keys_for_model(model_id: String) -> Result<Vec<String>, String>
     modules::key_model_map::get_keys_for_model(&model_id)
 }
 
-/// Get all model IDs associated with a key
-#[tauri::command]
-pub async fn get_models_for_key(key_id: String) -> Result<Vec<String>, String> {
-    modules::key_model_map::get_models_for_key(&key_id)
-}
-
 /// Associate a key with a model
 #[tauri::command]
 pub async fn associate_key_with_model(key_id: String, model_id: String) -> Result<(), String> {
@@ -166,12 +149,6 @@ pub async fn list_keys(platform_id: String) -> Result<Vec<ApiKey>, String> {
 #[tauri::command]
 pub async fn add_key(platform_id: String, name: String, key_value: String) -> Result<ApiKey, String> {
     modules::keystore::add_key(platform_id, name, key_value)
-}
-
-/// Update an API key (name and/or value)
-#[tauri::command]
-pub async fn update_key(key_id: String, name: Option<String>, key_value: Option<String>) -> Result<ApiKey, String> {
-    modules::keystore::update_key(&key_id, name, key_value)
 }
 
 /// Delete an API key
@@ -209,36 +186,6 @@ pub async fn set_key_status(
 // Quota Window Commands
 // ============================================================================
 
-/// Record an API call (with model tracking)
-#[tauri::command]
-pub async fn record_api_call_cmd(key_id: String, model_id: String, platform_id: String) -> Result<(), String> {
-    modules::quota_window::record_api_call(&key_id, &model_id, &platform_id)
-}
-
-/// Record a 429 error (with model tracking)
-#[tauri::command]
-pub async fn record_429_error_cmd(key_id: String, model_id: String, platform_id: String) -> Result<(), String> {
-    modules::quota_window::record_429_error(&key_id, &model_id, &platform_id)
-}
-
-/// Record a 500 error (with model tracking)
-#[tauri::command]
-pub async fn record_500_error_cmd(key_id: String, model_id: String, platform_id: String) -> Result<(), String> {
-    modules::quota_window::record_500_error(&key_id, &model_id, &platform_id)
-}
-
-/// Get all quota window statuses
-#[tauri::command]
-pub async fn get_quota_window_status() -> Result<Vec<serde_json::Value>, String> {
-    modules::quota_window::get_all_window_status()
-}
-
-/// Get usage summary for a key+model pair
-#[tauri::command]
-pub async fn get_key_usage(key_id: String, model_id: String) -> Result<serde_json::Value, String> {
-    modules::quota_window::get_key_usage(&key_id, &model_id)
-}
-
 /// Get usage for all keys of a model
 #[tauri::command]
 pub async fn get_model_usage(model_id: String) -> Result<Vec<serde_json::Value>, String> {
@@ -270,24 +217,6 @@ pub async fn set_auto_switch_cmd(enabled: bool) -> Result<(), String> {
     modules::config::set_auto_switch(enabled)
 }
 
-/// Get auto-switch status
-#[tauri::command]
-pub async fn get_auto_switch_cmd() -> Result<bool, String> {
-    modules::config::get_auto_switch()
-}
-
-/// Remove all quota trackers for a key
-#[tauri::command]
-pub async fn remove_quota_tracker(key_id: String) -> Result<(), String> {
-    modules::quota_window::remove_key_tracker(&key_id)
-}
-
-/// Clean expired disabled keys
-#[tauri::command]
-pub async fn clean_expired_disabled_cmd() -> Result<Vec<String>, String> {
-    modules::quota_window::clean_expired_disabled()
-}
-
 // ============================================================================
 // Proxy Commands
 // ============================================================================
@@ -316,12 +245,6 @@ pub async fn get_proxy_status() -> Result<modules::proxy::ProxyStatus, String> {
 #[tauri::command]
 pub async fn set_upstream_proxy_url(proxy_url: Option<String>) -> Result<(), String> {
     modules::config::set_upstream_proxy_url(proxy_url)
-}
-
-/// Get the current upstream proxy URL.
-#[tauri::command]
-pub async fn get_upstream_proxy_url() -> Result<Option<String>, String> {
-    modules::config::get_upstream_proxy_url()
 }
 
 // ============================================================================
@@ -360,22 +283,6 @@ pub async fn set_proxy_host(host: String) -> Result<(), String> {
 // Window Control Commands
 // ============================================================================
 
-/// Minimize the main window
-#[tauri::command]
-pub async fn minimize_window(window: tauri::Window) -> Result<(), String> {
-    window.minimize().map_err(|e| e.to_string())
-}
-
-/// Toggle maximize/restore the main window
-#[tauri::command]
-pub async fn toggle_maximize_window(window: tauri::Window) -> Result<(), String> {
-    if window.is_maximized().unwrap_or(false) {
-        window.unmaximize().map_err(|e| e.to_string())
-    } else {
-        window.maximize().map_err(|e| e.to_string())
-    }
-}
-
 /// Close/hide the main window (minimize to tray)
 #[tauri::command]
 pub async fn close_window(window: tauri::Window) -> Result<(), String> {
@@ -385,72 +292,6 @@ pub async fn close_window(window: tauri::Window) -> Result<(), String> {
 // ============================================================================
 // Utility Commands
 // ============================================================================
-
-fn validate_path(path: &str) -> Result<(), String> {
-    if path.contains("..") {
-        return Err("非法路径: 不允许目录遍历".to_string());
-    }
-    let lower_path = path.to_lowercase();
-    let sensitive_prefixes = [
-        "/etc/", "/var/spool/cron", "/root/", "/proc/", "/sys/", "/dev/",
-        "c:\\windows", "c:\\users\\administrator", "c:\\pagefile.sys",
-    ];
-    for prefix in sensitive_prefixes {
-        if lower_path.starts_with(prefix) {
-            return Err(format!("安全拒绝: 禁止访问系统敏感路径 ({})", prefix));
-        }
-    }
-    Ok(())
-}
-
-/// Save text file
-#[tauri::command]
-pub async fn save_text_file(path: String, content: String) -> Result<(), String> {
-    validate_path(&path)?;
-    std::fs::write(&path, content).map_err(|e| format!("写入文件失败: {}", e))
-}
-
-/// Read text file
-#[tauri::command]
-pub async fn read_text_file(path: String) -> Result<String, String> {
-    validate_path(&path)?;
-    std::fs::read_to_string(&path).map_err(|e| format!("读取文件失败: {}", e))
-}
-
-/// Clear log cache
-#[tauri::command]
-pub async fn clear_log_cache() -> Result<(), String> {
-    modules::logger::clear_logs()
-}
-
-/// Open data folder
-#[tauri::command]
-pub async fn open_data_folder() -> Result<(), String> {
-    let path = modules::platform_manager::get_data_dir()?;
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open").arg(&path).spawn()
-            .map_err(|e| format!("打开文件夹失败: {}", e))?;
-    }
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("explorer").arg(&path).spawn()
-            .map_err(|e| format!("打开文件夹失败: {}", e))?;
-    }
-    #[cfg(target_os = "linux")]
-    {
-        std::process::Command::new("xdg-open").arg(&path).spawn()
-            .map_err(|e| format!("打开文件夹失败: {}", e))?;
-    }
-    Ok(())
-}
-
-/// Get data directory absolute path
-#[tauri::command]
-pub async fn get_data_dir_path() -> Result<String, String> {
-    let path = modules::platform_manager::get_data_dir()?;
-    Ok(path.to_string_lossy().to_string())
-}
 
 /// Show main window
 #[tauri::command]

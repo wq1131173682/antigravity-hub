@@ -503,6 +503,7 @@ pub fn earliest_cooldown_expiry(candidates: &[String], model_id: &str) -> Option
         .min()
 }
 
+/// Get all usage for a specific model across all keys
 fn build_window_json(window: &UsageWindow, max: u32) -> serde_json::Value {
     serde_json::json!({
         "count": window.len(),
@@ -511,77 +512,6 @@ fn build_window_json(window: &UsageWindow, max: u32) -> serde_json::Value {
     })
 }
 
-pub fn get_all_window_status() -> Result<Vec<serde_json::Value>, String> {
-    let mut state = QUOTA_STATE.lock().map_err(|e| e.to_string())?;
-    // Clean all windows before returning for accurate display
-    let now = chrono::Utc::now().timestamp();
-    for t in &mut state.trackers {
-        t.five_hour.clean_expired(now, ModelKeyTracker::FIVE_HOUR_SECS);
-        t.day.clean_expired(now, ModelKeyTracker::DAY_SECS);
-        t.month.clean_expired(now, ModelKeyTracker::MONTH_SECS);
-    }
-    let statuses: Vec<serde_json::Value> = state.trackers.iter().map(|t| {
-        let limits = t.get_limits().ok().unwrap_or(UsageLimits {
-            max_per_5hrs: 0, max_per_day: 0, max_per_month: 0,
-        });
-        serde_json::json!({
-            "key_id": t.key_id,
-            "model_id": t.model_id,
-            "platform_id": t.platform_id,
-            "five_hour": build_window_json(&t.five_hour, limits.max_per_5hrs),
-            "day": build_window_json(&t.day, limits.max_per_day),
-            "month": build_window_json(&t.month, limits.max_per_month),
-            "consecutive_429": t.consecutive_429,
-            "consecutive_500": t.consecutive_500,
-            "disabled_until": t.disabled_until,
-            "disabled_reason": t.disabled_reason,
-            "is_available": t.is_available(),
-        })
-    }).collect();
-    // Flush after clean if dirty
-    if QUOTA_DIRTY.load(Ordering::Relaxed) {
-        force_flush(&state);
-    }
-    Ok(statuses)
-}
-
-pub fn get_key_usage(key_id: &str, model_id: &str) -> Result<serde_json::Value, String> {
-    let mut state = QUOTA_STATE.lock().map_err(|e| e.to_string())?;
-    if let Some(t) = state.trackers.iter_mut().find(|t| t.key_id == key_id && t.model_id == model_id) {
-        let now = chrono::Utc::now().timestamp();
-        t.five_hour.clean_expired(now, ModelKeyTracker::FIVE_HOUR_SECS);
-        t.day.clean_expired(now, ModelKeyTracker::DAY_SECS);
-        t.month.clean_expired(now, ModelKeyTracker::MONTH_SECS);
-        let limits = t.get_limits().ok().unwrap_or(UsageLimits {
-            max_per_5hrs: 0, max_per_day: 0, max_per_month: 0,
-        });
-        Ok(serde_json::json!({
-            "key_id": t.key_id,
-            "model_id": t.model_id,
-            "key_name": t.key_id,
-            "disabled": !t.is_available(),
-            "disabled_reason": t.disabled_reason,
-            "five_hour": build_window_json(&t.five_hour, limits.max_per_5hrs),
-            "day": build_window_json(&t.day, limits.max_per_day),
-            "month": build_window_json(&t.month, limits.max_per_month),
-            "is_available": t.is_available(),
-        }))
-    } else {
-        Ok(serde_json::json!({
-            "key_id": key_id,
-            "model_id": model_id,
-            "key_name": "",
-            "disabled": false,
-            "disabled_reason": null,
-            "five_hour": { "count": 0, "max": 0, "window_start": 0 },
-            "day": { "count": 0, "max": 0, "window_start": 0 },
-            "month": { "count": 0, "max": 0, "window_start": 0 },
-            "is_available": true,
-        }))
-    }
-}
-
-/// Get all usage for a specific model across all keys
 pub fn get_model_usage(model_id: &str) -> Result<Vec<serde_json::Value>, String> {
     let mut state = QUOTA_STATE.lock().map_err(|e| e.to_string())?;
     // Clean all trackers for fresh count

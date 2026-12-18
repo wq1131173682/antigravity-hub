@@ -70,15 +70,6 @@ pub fn get_keys_for_model(model_id: &str) -> Result<Vec<String>, String> {
         .collect())
 }
 
-/// Get all model IDs associated with a key
-pub fn get_models_for_key(key_id: &str) -> Result<Vec<String>, String> {
-    let map = load_map()?;
-    Ok(map.mappings.iter()
-        .filter(|e| e.key_id == key_id)
-        .map(|e| e.model_id.clone())
-        .collect())
-}
-
 /// Associate a key with a model
 pub fn associate_key_with_model(key_id: &str, model_id: &str) -> Result<(), String> {
     let _guard = lock_map();

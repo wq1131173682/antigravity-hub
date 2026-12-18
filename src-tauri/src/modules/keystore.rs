@@ -91,30 +91,6 @@ pub fn add_key(platform_id: String, name: String, key_value: String) -> Result<A
     Ok(key)
 }
 
-/// Update an API key
-pub fn update_key(
-    key_id: &str,
-    name: Option<String>,
-    key_value: Option<String>,
-) -> Result<ApiKey, String> {
-    let _guard = lock_store();
-    let mut store = load_key_store()?;
-    let key = store.keys.iter_mut()
-        .find(|k| k.id == key_id)
-        .ok_or_else(|| format!("Key not found: {}", key_id))?;
-
-    if let Some(name) = name {
-        key.name = name;
-    }
-    if let Some(key_value) = key_value {
-        key.key_value = key_value;
-    }
-    
-    let result = key.clone();
-    save_key_store(&store)?;
-    Ok(result)
-}
-
 /// Delete an API key
 pub fn delete_key(key_id: &str) -> Result<(), String> {
     let _guard = lock_store();

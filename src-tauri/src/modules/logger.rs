@@ -183,22 +183,4 @@ pub fn cleanup_old_logs(days_to_keep: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// Clear log cache (using truncation mode to keep file handles valid)
-pub fn clear_logs() -> Result<(), String> {
-    let log_dir = get_log_dir()?;
-    if log_dir.exists() {
-        // Iterate through all files in directory and truncate instead of deleting directory
-        let entries = fs::read_dir(&log_dir).map_err(|e| format!("Failed to read log directory: {}", e))?;
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_file() {
-                // Open file in truncation mode, set size to 0
-                let _ = fs::OpenOptions::new()
-                    .write(true)
-                    .truncate(true)
-                    .open(path);
-            }
-        }
-    }
-    Ok(())
-}
+

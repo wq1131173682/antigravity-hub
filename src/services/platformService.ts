@@ -27,10 +27,6 @@ export async function deletePlatform(platformId: string): Promise<void> {
   return await invoke('delete_platform', { platformId });
 }
 
-export async function reorderPlatforms(platformIds: string[]): Promise<void> {
-  return await invoke('reorder_platforms', { platformIds });
-}
-
 // ============================================================================
 // Model
 // ============================================================================
@@ -135,10 +131,6 @@ export async function addKey(platformId: string, name: string, keyValue: string)
   return await invoke('add_key', { platformId, name, keyValue });
 }
 
-export async function updateKey(keyId: string, name?: string, keyValue?: string): Promise<ApiKey> {
-  return await invoke('update_key', { keyId, name, keyValue });
-}
-
 export async function deleteKey(keyId: string): Promise<void> {
   return await invoke('delete_key', { keyId });
 }
@@ -173,10 +165,6 @@ export async function getKeysForModel(modelId: string): Promise<string[]> {
   return await invoke('get_keys_for_model', { modelId });
 }
 
-export async function getModelsForKey(keyId: string): Promise<string[]> {
-  return await invoke('get_models_for_key', { keyId });
-}
-
 export async function associateKeyWithModel(keyId: string, modelId: string): Promise<void> {
   return await invoke('associate_key_with_model', { keyId, modelId });
 }
@@ -189,24 +177,12 @@ export async function disassociateKeyFromModel(keyId: string, modelId: string): 
 // Quota / Usage
 // ============================================================================
 
-export async function getKeyUsage(keyId: string, modelId: string): Promise<ModelUsageEntry | null> {
-  return await invoke('get_key_usage', { keyId, modelId });
-}
-
 export async function getModelUsage(modelId: string): Promise<ModelUsageEntry[]> {
   return await invoke('get_model_usage', { modelId });
 }
 
-export async function getQuotaWindowStatus(): Promise<any[]> {
-  return await invoke('get_quota_window_status');
-}
-
 export async function setAutoSwitch(enabled: boolean): Promise<void> {
   return await invoke('set_auto_switch_cmd', { enabled });
-}
-
-export async function getAutoSwitch(): Promise<boolean> {
-  return await invoke('get_auto_switch_cmd');
 }
 
 // ============================================================================
@@ -223,26 +199,6 @@ export async function startProxy(): Promise<void> {
 
 export async function stopProxy(): Promise<void> {
   return await invoke('stop_proxy');
-}
-
-export async function recordApiCall(keyId: string, modelId: string, platformId: string): Promise<void> {
-  return await invoke('record_api_call_cmd', { keyId, modelId, platformId });
-}
-
-export async function record429Error(keyId: string, modelId: string, platformId: string): Promise<void> {
-  return await invoke('record_429_error_cmd', { keyId, modelId, platformId });
-}
-
-export async function record500Error(keyId: string, modelId: string, platformId: string): Promise<void> {
-  return await invoke('record_500_error_cmd', { keyId, modelId, platformId });
-}
-
-export async function removeQuotaTracker(keyId: string): Promise<void> {
-  return await invoke('remove_quota_tracker', { keyId });
-}
-
-export async function cleanExpiredDisabled(): Promise<string[]> {
-  return await invoke('clean_expired_disabled_cmd');
 }
 
 // ============================================================================

@@ -2,8 +2,6 @@ mod models;
 mod modules;
 mod commands;
 mod utils;
-pub mod error;
-pub mod constants;
 
 use modules::logger;
 use tracing::info;
@@ -143,7 +141,6 @@ pub fn run() {
             commands::add_platform,
             commands::update_platform,
             commands::delete_platform,
-            commands::reorder_platforms,
             // Model management
             commands::list_models,
             commands::add_model,
@@ -156,28 +153,18 @@ pub fn run() {
             commands::test_model,
             // Key-Model associations
             commands::get_keys_for_model,
-            commands::get_models_for_key,
             commands::associate_key_with_model,
             commands::disassociate_key_from_model,
             // API Key management
             commands::list_keys,
             commands::add_key,
-            commands::update_key,
             commands::delete_key,
             commands::enable_key,
             commands::disable_key,
             commands::set_key_status,
             // Quota window tracking (per model+key)
-            commands::record_api_call_cmd,
-            commands::record_429_error_cmd,
-            commands::record_500_error_cmd,
-            commands::get_quota_window_status,
-            commands::get_key_usage,
             commands::get_model_usage,
             commands::set_auto_switch_cmd,
-            commands::get_auto_switch_cmd,
-            commands::remove_quota_tracker,
-            commands::clean_expired_disabled_cmd,
             // Aggregate token I/O counters
             commands::get_token_stats,
             commands::get_token_stats_by_platform,
@@ -187,22 +174,14 @@ pub fn run() {
             commands::stop_proxy,
             commands::get_proxy_status,
             commands::set_upstream_proxy_url,
-            commands::get_upstream_proxy_url,
             // Config
             commands::load_config,
             commands::save_config,
             commands::set_proxy_port,
             commands::set_proxy_host,
             // Window controls
-            commands::minimize_window,
-            commands::toggle_maximize_window,
             commands::close_window,
             // Utilities
-            commands::save_text_file,
-            commands::read_text_file,
-            commands::clear_log_cache,
-            commands::open_data_folder,
-            commands::get_data_dir_path,
             commands::show_main_window,
             commands::set_window_theme,
             // Utility

@@ -60,12 +60,6 @@ pub fn set_upstream_proxy_url(proxy_url: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// Get the current upstream proxy URL from config.
-pub fn get_upstream_proxy_url() -> Result<Option<String>, String> {
-    let config = load_app_config()?;
-    Ok(config.upstream_proxy_url)
-}
-
 /// Update the auto-switch flag in config.
 ///
 /// This is the only place that flag is stored: `proxy.rs` reads it from
@@ -76,11 +70,6 @@ pub fn set_auto_switch(enabled: bool) -> Result<(), String> {
     let mut config = load_app_config()?;
     config.auto_switch = enabled;
     save_app_config(&config)
-}
-
-/// Read the auto-switch flag from config.
-pub fn get_auto_switch() -> Result<bool, String> {
-    Ok(load_app_config()?.auto_switch)
 }
 
 /// Save application configuration
