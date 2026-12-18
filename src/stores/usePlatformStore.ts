@@ -23,7 +23,7 @@ interface PlatformState {
   fetchKeys: (platformId: string) => Promise<ApiKey[]>;
   addKey: (platformId: string, name: string, keyValue: string) => Promise<void>;
   deleteKey: (platformId: string, keyId: string) => Promise<void>;
-  setKeyStatus: (keyId: string, disabled: boolean, reason?: string) => Promise<void>;
+  setKeyStatus: (platformId: string, keyId: string, disabled: boolean, reason?: string) => Promise<void>;
 
   // Models
   fetchModels: (platformId: string) => Promise<Model[]>;
@@ -153,13 +153,17 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
     }
   },
 
-  setKeyStatus: async (keyId: string, disabled: boolean, reason?: string) => {
+  setKeyStatus: async (platformId: string, keyId: string, disabled: boolean, reason?: string) => {
     try {
       if (disabled) {
         await platformService.disableKey(keyId, reason || 'Manually disabled');
       } else {
         await platformService.enableKey(keyId);
       }
+      // Re-read the platform's keys so the row's status and the toggle's label
+      // reflect the change; without this the list stayed stale until the
+      // platform was re-selected.
+      await get().fetchKeys(platformId);
     } catch (e) {
       set({ error: String(e) });
       throw e;

@@ -40,15 +40,20 @@ impl UsageWindow {
     }
 
     /// Remove all timestamps older than `now - duration_secs`.
-    pub fn clean_expired(&mut self, now: i64, duration_secs: i64) {
+    /// Returns true when at least one entry was evicted, so callers can mark
+    /// the state dirty only when something actually changed.
+    pub fn clean_expired(&mut self, now: i64, duration_secs: i64) -> bool {
         let cutoff = now - duration_secs;
+        let mut removed = false;
         while let Some(&t) = self.timestamps.front() {
             if t < cutoff {
                 self.timestamps.pop_front();
+                removed = true;
             } else {
                 break;
             }
         }
+        removed
     }
 
     /// Number of entries in the buffer (may include stale entries between records).
@@ -63,11 +68,20 @@ impl UsageWindow {
 }
 
 /// Limits fetched from Model config
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Default)]
 pub struct UsageLimits {
     pub max_per_5hrs: u32,
     pub max_per_day: u32,
     pub max_per_month: u32,
+}
+
+impl UsageLimits {
+    /// Used for models that no longer exist (or have never had limits).
+    pub const UNLIMITED: UsageLimits = UsageLimits {
+        max_per_5hrs: u32::MAX,
+        max_per_day: u32::MAX,
+        max_per_month: u32::MAX,
+    };
 }
 
 /// Tracker for a single (model_id, key_id) pair
@@ -144,20 +158,23 @@ impl ModelKeyTracker {
     /// subsequent record_calls, so this is conservative.
     /// NOTE: A limit of 0 means "unlimited" (matching frontend's ∞ display).
     pub fn get_exceeded_windows(&self) -> Vec<String> {
-        let limits = self.get_limits().unwrap_or(UsageLimits {
-            max_per_5hrs: u32::MAX,
-            max_per_day: u32::MAX,
-            max_per_month: u32::MAX,
-        });
+        let limits = self.get_limits().unwrap_or(UsageLimits::UNLIMITED);
+        self.exceeded_windows_with(&limits)
+    }
+
+    /// Which windows are exceeded, given already-resolved limits (no disk I/O).
+    fn exceeded_windows_with(&self, limits: &UsageLimits) -> Vec<String> {
         let mut exceeded = Vec::new();
-        // limit == 0 means unlimited — skip the check (frontend shows as ∞)
-        if limits.max_per_5hrs > 0 && self.five_hour.len() > limits.max_per_5hrs {
+        // limit == 0 means unlimited — skip the check (frontend shows as ∞).
+        // `>=`, not `>`: the timestamp is pushed AFTER a call succeeds, so with
+        // `len > max` a limit of N let N+1 calls through per window.
+        if limits.max_per_5hrs > 0 && self.five_hour.len() >= limits.max_per_5hrs {
             exceeded.push("5hour".into());
         }
-        if limits.max_per_day > 0 && self.day.len() > limits.max_per_day {
+        if limits.max_per_day > 0 && self.day.len() >= limits.max_per_day {
             exceeded.push("day".into());
         }
-        if limits.max_per_month > 0 && self.month.len() > limits.max_per_month {
+        if limits.max_per_month > 0 && self.month.len() >= limits.max_per_month {
             exceeded.push("month".into());
         }
         exceeded
@@ -206,6 +223,19 @@ impl ModelKeyTracker {
         !self.is_any_window_exceeded()
     }
 
+    /// Same check against limits that were already resolved by the caller —
+    /// no disk I/O. Used by `filter_available_keys`, which runs on every
+    /// key-selection pass.
+    pub fn is_available_with_limits(&self, limits: &UsageLimits) -> bool {
+        let now = chrono::Utc::now().timestamp();
+        if let Some(until) = self.disabled_until {
+            if now < until {
+                return false;
+            }
+        }
+        self.exceeded_windows_with(limits).is_empty()
+    }
+
     /// Record success (reset consecutive errors)
     pub fn record_success(&mut self) {
         self.consecutive_429 = 0;
@@ -214,19 +244,12 @@ impl ModelKeyTracker {
 }
 
 /// Global quota window state
-#[derive(Debug, Clone, Serialize, Deserialize)]
+///
+/// Note: the auto-switch flag is NOT stored here — it lives in `AppConfig`
+/// (`gui_config.json`), which is what the proxy actually reads.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct QuotaWindowState {
     pub trackers: Vec<ModelKeyTracker>,
-    pub auto_switch_enabled: bool,
-}
-
-impl Default for QuotaWindowState {
-    fn default() -> Self {
-        Self {
-            trackers: Vec::new(),
-            auto_switch_enabled: true,
-        }
-    }
 }
 
 impl QuotaWindowState {
@@ -313,6 +336,16 @@ fn force_flush(state: &QuotaWindowState) {
     }
 }
 
+/// Flush pending quota state to disk if anything is dirty (used on app exit so
+/// the last throttled seconds — up to 30s of usage/cooldowns — are not lost).
+pub fn flush_to_disk() {
+    if let Ok(state) = QUOTA_STATE.lock() {
+        if QUOTA_DIRTY.load(Ordering::Relaxed) {
+            force_flush(&state);
+        }
+    }
+}
+
 // ── Serialization helpers ──
 
 fn load_quota_state() -> Result<QuotaWindowState, String> {
@@ -387,7 +420,29 @@ pub fn filter_available_keys(
         Ok(s) => s,
         Err(_) => return candidates.to_vec(),
     };
+    // Load the model limits ONCE for the whole filter. `is_available()` calls
+    // `get_limits()`, which reads and re-parses models.json — it used to run
+    // once per candidate key, inside the global quota lock.
+    let limits_by_model: std::collections::HashMap<String, UsageLimits> =
+        super::model_manager::all_models()
+            .map(|models| {
+                models
+                    .into_iter()
+                    .map(|m| {
+                        (
+                            m.id.clone(),
+                            UsageLimits {
+                                max_per_5hrs: m.per_5hour,
+                                max_per_day: m.per_day,
+                                max_per_month: m.per_month,
+                            },
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
     let now = chrono::Utc::now().timestamp();
+    let mut evicted = false;
     let result: Vec<String> = candidates
         .iter()
         .filter(|key_id| {
@@ -400,20 +455,25 @@ pub fn filter_available_keys(
                 Some(t) => {
                     // Refresh the in-memory view of expired timestamps so we
                     // don't reject a key whose window has just rolled over.
-                    t.five_hour.clean_expired(now, ModelKeyTracker::FIVE_HOUR_SECS);
-                    t.day.clean_expired(now, ModelKeyTracker::DAY_SECS);
-                    t.month.clean_expired(now, ModelKeyTracker::MONTH_SECS);
-                    t.is_available()
+                    evicted |= t.five_hour.clean_expired(now, ModelKeyTracker::FIVE_HOUR_SECS);
+                    evicted |= t.day.clean_expired(now, ModelKeyTracker::DAY_SECS);
+                    evicted |= t.month.clean_expired(now, ModelKeyTracker::MONTH_SECS);
+                    let limits = limits_by_model
+                        .get(&t.model_id)
+                        .copied()
+                        .unwrap_or(UsageLimits::UNLIMITED);
+                    t.is_available_with_limits(&limits)
                 }
             }
         })
         .cloned()
         .collect();
-    // Mark dirty whenever the filter touched any tracker — clean_expired may have
-    // evicted entries, and the next scheduler tick (within 30s) will flush the
-    // cleaned state to disk. Without this, in-memory evictions are lost on
-    // restart if no record_call happens in the meantime.
-    mark_dirty();
+    // Only mark dirty when an eviction actually happened. This runs on every
+    // key-selection pass; an unconditional `mark_dirty()` rewrote the entire
+    // quota_windows.json (pretty-printed) every 30s even when nothing changed.
+    if evicted {
+        mark_dirty();
+    }
     result
 }
 
@@ -575,19 +635,6 @@ pub fn remove_platform_trackers(platform_id: &str) -> Result<(), String> {
     mark_dirty();
     force_flush(&state);
     Ok(())
-}
-
-pub fn set_auto_switch(enabled: bool) -> Result<(), String> {
-    let mut state = QUOTA_STATE.lock().map_err(|e| e.to_string())?;
-    state.auto_switch_enabled = enabled;
-    mark_dirty();
-    force_flush(&state);
-    Ok(())
-}
-
-pub fn get_auto_switch_enabled() -> Result<bool, String> {
-    let state = QUOTA_STATE.lock().map_err(|e| e.to_string())?;
-    Ok(state.auto_switch_enabled)
 }
 
 /// Re-enable trackers whose backoff period has expired.

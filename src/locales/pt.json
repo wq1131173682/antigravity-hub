@@ -134,6 +134,9 @@
       "checking": "Checking...",
       "check_completed": "Check completed",
       "check_failed": "Check failed",
+      "install_failed": "Falha ao baixar/instalar",
+      "install": "Baixar e instalar",
+      "installing": "Instalando...",
       "new_version": "New version available",
       "current": "Already up to date",
       "auto_desc": "Automatically check for updates on startup"

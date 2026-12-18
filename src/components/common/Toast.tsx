@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CheckCircle, XCircle, Info, AlertTriangle, X } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
@@ -12,20 +13,32 @@ export interface ToastProps {
 }
 
 const Toast = ({ id, message, type, duration = 3000, onClose }: ToastProps) => {
+    const { t } = useTranslation();
     const [isVisible, setIsVisible] = useState(false);
+    // The 300ms exit delay used to be a bare setTimeout that the effect never
+    // cleaned up, and the close button scheduled a second one — so a manually
+    // closed toast could call onClose twice (once after unmount).
+    const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const closedRef = useRef(false);
+
+    const dismiss = useCallback(() => {
+        if (closedRef.current) return;
+        closedRef.current = true;
+        setIsVisible(false);
+        dismissTimer.current = setTimeout(() => onClose(id), 300); // wait for the transition
+    }, [id, onClose]);
 
     useEffect(() => {
         // Exciting entrance
-        requestAnimationFrame(() => setIsVisible(true));
+        const raf = requestAnimationFrame(() => setIsVisible(true));
+        const timer = duration > 0 ? setTimeout(dismiss, duration) : null;
 
-        if (duration > 0) {
-            const timer = setTimeout(() => {
-                setIsVisible(false);
-                setTimeout(() => onClose(id), 300); // Wait for transition
-            }, duration);
-            return () => clearTimeout(timer);
-        }
-    }, [duration, id, onClose]);
+        return () => {
+            cancelAnimationFrame(raf);
+            if (timer) clearTimeout(timer);
+            if (dismissTimer.current) clearTimeout(dismissTimer.current);
+        };
+    }, [duration, dismiss]);
 
     const getIcon = () => {
         switch (type) {
@@ -52,9 +65,9 @@ const Toast = ({ id, message, type, duration = 3000, onClose }: ToastProps) => {
             {getIcon()}
             <p className="flex-1 min-w-0 text-sm font-medium text-gray-700 dark:text-base-content break-words">{message}</p>
             <button
-                onClick={() => { setIsVisible(false); setTimeout(() => onClose(id), 300); }}
+                onClick={dismiss}
                 className="shrink-0 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors rounded"
-                aria-label="关闭通知"
+                aria-label={t('common.close')}
             >
                 <X className="w-4 h-4" />
             </button>

@@ -136,6 +136,7 @@
       "check_failed": "Check failed",
       "install_failed": "Download/install failed",
       "install": "Download & Install",
+      "installing": "Installing...",
       "new_version": "New version available",
       "current": "Already up to date",
       "auto_desc": "Automatically check for updates on startup"

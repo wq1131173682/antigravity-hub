@@ -20,6 +20,12 @@ interface KeySwitchedPayload {
   disabledUntil: number;
 }
 
+/**
+ * Stable empty array for models without usage yet. `usageEntries={modelUsage[m.id] || []}`
+ * built a fresh array on every render, which defeated ModelCard's memo.
+ */
+const EMPTY_USAGE: import('../types/platform').ModelUsageEntry[] = [];
+
 function formatLimit(v: number): string {
   if (v <= 0) return '∞';
   if (v >= 10000) return `${(v / 1000).toFixed(1)}k`;
@@ -98,10 +104,12 @@ function Dashboard() {
   // Listen for key-switched events from the proxy backend
   useEffect(() => {
     if (!isTauri()) return;
+    let disposed = false;
     let unlistenFn: (() => void) | null = null;
     const setup = async () => {
       const { listen } = await import('@tauri-apps/api/event');
-      unlistenFn = await listen<KeySwitchedPayload>('key-switched', (event) => {
+      const unlisten = await listen<KeySwitchedPayload>('key-switched', (event) => {
+        if (disposed) return;
         const { platformId, platformName, modelName, disabledKeyId, nextKeyId, reason } = event.payload;
         // Read the store imperatively so this listener never has to be torn
         // down and re-registered when `models` changes; the previous version
@@ -128,9 +136,16 @@ function Dashboard() {
           5000
         );
       });
+      // The page can unmount while `listen` is still resolving; the effect
+      // cleanup would then see a null handle and the listener would stay
+      // registered for the lifetime of the window.
+      if (disposed) unlisten(); else unlistenFn = unlisten;
     };
     setup();
-    return () => { if (unlistenFn) unlistenFn(); };
+    return () => {
+      disposed = true;
+      if (unlistenFn) unlistenFn();
+    };
   }, []);
 
   // Poll aggregate + per-platform token stats every 3s while auto-refresh is
@@ -838,7 +853,7 @@ function Dashboard() {
                           <ModelCard
                             key={m.id}
                             model={m}
-                            usageEntries={modelUsage[m.id] || []}
+                            usageEntries={modelUsage[m.id] || EMPTY_USAGE}
                             namespacedId={`${p.path_prefix}:${m.model_name}`}
                           />
                         ))}

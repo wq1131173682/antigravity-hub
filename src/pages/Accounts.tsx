@@ -50,7 +50,7 @@ function AddModelDialog({ open, onClose, platformId }: { open: boolean; onClose:
 
   if (!open) return null;
   return (
-    <Dialog open={open} onClose={onClose} labelledBy="add-model-title" className="max-w-md">
+    <Dialog open={open} onClose={onClose} labelledBy="add-model-title" className="max-w-md p-5">
         <div className="flex justify-between items-center mb-4">
           <h3 id="add-model-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.add_model')}</h3>
           <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
@@ -140,7 +140,7 @@ function EditModelQuotaDialog({ open, onClose, model }: { open: boolean; onClose
 
   if (!open || !model) return null;
   return (
-    <Dialog open={open} onClose={onClose} labelledBy="edit-model-title" className="max-w-md">
+    <Dialog open={open} onClose={onClose} labelledBy="edit-model-title" className="max-w-md p-5">
         <div className="flex justify-between items-center mb-4">
           <h3 id="edit-model-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.edit_model_quotas')} - {model.display_name || model.model_name}</h3>
           <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
@@ -214,7 +214,7 @@ function AddKeyDialog({ open, onClose, platformId }: { open: boolean; onClose: (
 
   if (!open) return null;
   return (
-    <Dialog open={open} onClose={onClose} labelledBy="add-key-title" className="max-w-md">
+    <Dialog open={open} onClose={onClose} labelledBy="add-key-title" className="max-w-md p-5">
         <div className="flex justify-between items-center mb-4">
           <h3 id="add-key-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.add_key')}</h3>
           <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
@@ -261,7 +261,7 @@ function AssignKeyDialog({ open, onClose, modelId, platformId }: { open: boolean
 
   if (!open) return null;
   return (
-    <Dialog open={open} onClose={onClose} labelledBy="assign-key-title" className="max-w-md">
+    <Dialog open={open} onClose={onClose} labelledBy="assign-key-title" className="max-w-md p-5">
         <div className="flex justify-between items-center mb-4">
           <h3 id="assign-key-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.assign_key')}</h3>
           <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
@@ -382,14 +382,21 @@ function Accounts() {
     if (!selectedPlatformId) return;
     fetchKeys(selectedPlatformId);
     fetchModels(selectedPlatformId);
+    // The model selection is per-platform: keeping it across a platform switch
+    // left `selectedModelIds` holding another platform's ids, and "delete
+    // selected" then deleted those models (the ids are deleted by id, the
+    // platform only decides which list is refreshed).
+    setSelectedModelIds(new Set());
   }, [selectedPlatformId]);
 
-  // Fetch model usage for all models of selected platform
+  // Fetch model usage for all models of selected platform.
+  // `selectedPlatformId` must be a dependency: keying only on the model COUNT
+  // meant switching between two platforms with the same number of models
+  // skipped the refetch, leaving every quota bar at 0.
   useEffect(() => {
     if (!selectedPlatformId) return;
-    const platformModels = models[selectedPlatformId] || [];
-    platformModels.forEach(m => fetchModelUsage(m.id));
-  }, [models[selectedPlatformId || '']?.length]);
+    (models[selectedPlatformId] || []).forEach(m => fetchModelUsage(m.id));
+  }, [selectedPlatformId, models]);
 
   const selectedPlatform = platforms.find(p => p.id === selectedPlatformId);
   const platformKeys = selectedPlatformId ? (keys[selectedPlatformId] || []) : [];
@@ -440,8 +447,9 @@ function Accounts() {
   };
 
   const handleToggleKey = async (keyId: string, disabled: boolean) => {
+    if (!selectedPlatformId) return;
     try {
-      await setKeyStatus(keyId, !disabled);
+      await setKeyStatus(selectedPlatformId, keyId, !disabled);
       showToast(t('common.success'), 'success');
     } catch (e) { showToast(`${t('common.error')}: ${e}`, 'error'); }
   };
@@ -884,7 +892,7 @@ function EditPlatformDialog({ open, onClose, platform }: { open: boolean; onClos
 
   if (!open || !platform) return null;
   return (
-    <Dialog open={open} onClose={onClose} labelledBy="edit-platform-title" className="max-w-md">
+    <Dialog open={open} onClose={onClose} labelledBy="edit-platform-title" className="max-w-md p-5">
         <div className="flex justify-between items-center mb-4">
           <h3 id="edit-platform-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.edit_platform')}</h3>
           <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
@@ -983,7 +991,7 @@ function ImportModelsDialog({ open, onClose, platformId }: { open: boolean; onCl
 
   if (!open) return null;
   return (
-    <Dialog open={open} onClose={onClose} labelledBy="import-models-title" className="max-w-lg max-h-[80vh] flex flex-col">
+    <Dialog open={open} onClose={onClose} labelledBy="import-models-title" className="max-w-lg p-5 max-h-[80vh] flex flex-col">
         <div className="flex justify-between items-center mb-3">
           <h3 id="import-models-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.import_models')}</h3>
           <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
@@ -1105,7 +1113,7 @@ function AddPlatformDialog({ open, onClose }: { open: boolean; onClose: () => vo
 
   if (!open) return null;
   return (
-    <Dialog open={open} onClose={onClose} labelledBy="add-platform-title" className="max-w-md">
+    <Dialog open={open} onClose={onClose} labelledBy="add-platform-title" className="max-w-md p-5">
         <div className="flex justify-between items-center mb-4">
           <h3 id="add-platform-title" className="font-bold text-gray-900 dark:text-base-content">{t('accounts.add_platform')}</h3>
           <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>

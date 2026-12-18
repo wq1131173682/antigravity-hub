@@ -96,7 +96,7 @@ export default function MiniView() {
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="w-[300px] flex flex-col bg-white/90 dark:bg-[#121212]/90 backdrop-blur-md shadow-2xl overflow-hidden border border-gray-200/60 dark:border-white/10 sm:rounded-2xl"
+                className="w-[300px] flex flex-col bg-white/95 dark:bg-base-100/95 shadow-2xl overflow-hidden border border-gray-200/60 dark:border-white/10 sm:rounded-2xl"
             >
                 {/* Header / drag region */}
                 <div
@@ -119,11 +119,12 @@ export default function MiniView() {
                             </span>
                         )}
                     </div>
-                    <div className="flex items-center gap-0.5 shrink-0 no-drag" onMouseDown={e => e.stopPropagation()}>
+                    <div className="flex items-center gap-0.5 shrink-0" onMouseDown={e => e.stopPropagation()}>
                         <button
                             onClick={() => void handleRefresh()}
                             className="p-1.5 rounded-lg hover:bg-gray-200/60 dark:hover:bg-white/10 transition-colors"
                             title={t('common.refresh')}
+                            aria-label={t('common.refresh')}
                         >
                             <RefreshCw size={13} className={clsx(refreshing && 'animate-spin text-blue-500')} />
                         </button>
@@ -131,6 +132,7 @@ export default function MiniView() {
                             onClick={() => void handleMaximize()}
                             className="p-1.5 rounded-lg hover:bg-gray-200/60 dark:hover:bg-white/10 transition-colors text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
                             title={t('common.maximize')}
+                            aria-label={t('common.maximize')}
                         >
                             <Maximize2 size={13} />
                         </button>

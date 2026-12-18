@@ -143,15 +143,19 @@ fn build_http_client(proxy_url: Option<&str>) -> Client {
             }
         }
     }
-    builder.build().expect("Failed to create HTTP client")
+    builder.build().unwrap_or_else(|e| {
+        // Never panic here: this runs while the caller holds the PROXY_CLIENT
+        // write lock, and a panic would poison it for every later reader.
+        warn!("Failed to build HTTP client ({}), falling back to a default client", e);
+        Client::new()
+    })
 }
 
 /// Initialize the proxy client from config (called on app startup).
 /// Overwrites the current client with one built from the given proxy URL.
 pub fn init_proxy_client(proxy_url: Option<String>) {
-    if let Ok(mut client) = PROXY_CLIENT.write() {
-        *client = build_http_client(proxy_url.as_deref());
-    }
+    let mut guard = PROXY_CLIENT.write().unwrap_or_else(|e| e.into_inner());
+    *guard = build_http_client(proxy_url.as_deref());
 }
 
 /// Update the proxy client at runtime with a new proxy URL.
@@ -160,9 +164,8 @@ pub fn init_proxy_client(proxy_url: Option<String>) {
 /// immediately for subsequent requests.
 pub fn update_proxy_client(proxy_url: Option<String>) {
     info!("Updating proxy client, proxy_url={:?}", proxy_url);
-    if let Ok(mut client) = PROXY_CLIENT.write() {
-        *client = build_http_client(proxy_url.as_deref());
-    }
+    let mut guard = PROXY_CLIENT.write().unwrap_or_else(|e| e.into_inner());
+    *guard = build_http_client(proxy_url.as_deref());
 }
 
 /// Proxy server status
@@ -249,7 +252,14 @@ pub async fn start_proxy() -> Result<(), String> {
                 info!("graceful shutdown listener started");
                 let mut rx = rx;
                 loop {
-                    rx.changed().await.ok();
+                    // `Err` means every sender is gone (the shutdown channel
+                    // was replaced or dropped) — the server can no longer be
+                    // stopped by anyone, so stop it now. `.ok()` used to
+                    // swallow it and spin this loop at 100% CPU forever.
+                    if rx.changed().await.is_err() {
+                        info!("shutdown channel closed, stopping proxy");
+                        break;
+                    }
                     if *rx.borrow() {
                         info!("shutdown signal received, breaking");
                         break;
@@ -413,6 +423,12 @@ const SSE_KEEPALIVE_INTERVAL_SECS: u64 = 25;
 /// SSE keepalive frame. A line beginning with `:` is an SSE comment and is
 /// silently discarded by every compliant client.
 const SSE_KEEPALIVE_BYTES: &[u8] = b": ping\n\n";
+
+/// Upper bound on a response we are willing to buffer in memory to read its
+/// `usage` block. Anything bigger is relayed as a raw stream instead (usage is
+/// then not counted) — a 60 MB base64 image response should never be copied
+/// into the proxy's heap just to look at three numbers.
+const MAX_BUFFERED_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
 
 /// Monotonic request counter so proxy logs can be correlated: how many
 /// requests actually reached the proxy vs. how many the client believes it
@@ -599,21 +615,18 @@ where
                 // that corrupts the partial one we already relayed.
                 let now = tokio::time::Instant::now();
                 me.next_ping_at.as_mut().reset(now + std::time::Duration::from_secs(me.keepalive_secs));
+                // `reset` re-registers the timer but does NOT store a waker
+                // (the previous one was consumed when it fired). Polling once
+                // more hands the timer the current waker — without it the
+                // re-armed timer would fire silently and the stream would
+                // never be woken for the next keepalive.
+                let _ = me.next_ping_at.as_mut().as_mut().poll(cx);
                 return std::task::Poll::Pending;
             }
         }
 
         std::task::Poll::Pending
     }
-}
-
-/// Extract the model name from a JSON request body (read-only, no mutation).
-/// Used for quota tracking, key-candidate selection and logging. The body
-/// itself is forwarded to the upstream untouched (pure pass-through).
-fn parse_model_name(body_bytes: &[u8]) -> Option<String> {
-    serde_json::from_slice::<serde_json::Value>(body_bytes)
-        .ok()
-        .and_then(|v| v.get("model")?.as_str().map(String::from))
 }
 
 /// Handle `/v1/models` requests —return the models configured in Antigravity Hub
@@ -790,7 +803,7 @@ async fn fetch_upstream_model_list(platform_id: &str) -> Result<Vec<(String, Str
         deduplicate_url_path(&base_url, "/models"),
     ];
 
-    let client = PROXY_CLIENT.read().unwrap().clone();
+    let client = PROXY_CLIENT.read().unwrap_or_else(|e| e.into_inner()).clone();
     // Accumulates the most recent failure reason; read only when all candidate
     // URLs have failed (each iteration writes it before any later read).
     #[allow(unused_assignments)]
@@ -1087,7 +1100,7 @@ pub async fn test_model(
         "stream": false,
     });
 
-    let client = PROXY_CLIENT.read().unwrap().clone();
+    let client = PROXY_CLIENT.read().unwrap_or_else(|e| e.into_inner()).clone();
     let start = std::time::Instant::now();
 
     let resp = client.post(&url)
@@ -1271,15 +1284,12 @@ async fn proxy_handler(
     // `sanitize_request_body` recovers the embedded JSON, acknowledges bare
     // session probes, or rejects unparseable bodies instead of proxying
     // garbage upstream.
-    let body_bytes = match sanitize_request_body(body_bytes) {
-        Ok(b) => b,
+    // Sanitise the body and take the model name from the same parse — the
+    // bytes are forwarded untouched unless a namespace has to be stripped.
+    let (body_bytes, model_ref) = match sanitize_request_body(body_bytes) {
+        Ok(parsed) => parsed,
         Err(resp) => return *resp,
     };
-
-    // Parse the model name only (used for routing, quota tracking and
-    // logging). The body itself is forwarded untouched unless a namespace has
-    // to be stripped (see below).
-    let model_ref = parse_model_name(&body_bytes);
 
     // ── Routing: which platform, which base URL, which upstream path ──
     let route = match path_platform {
@@ -1311,6 +1321,7 @@ async fn proxy_handler(
             Route {
                 platform_prefix: first_seg.clone(),
                 platform_id: platform.id.clone(),
+                platform_name: platform.name.clone(),
                 base_url: platform.base_url.clone(),
                 auto_switch: app_config.auto_switch,
                 target_path: remaining_path,
@@ -1373,7 +1384,7 @@ async fn proxy_handler(
             || target_url.path().contains("/completions"));
 
     // Try forwarding the request with key rotation
-    let client = PROXY_CLIENT.read().unwrap().clone();
+    let client = PROXY_CLIENT.read().unwrap_or_else(|e| e.into_inner()).clone();
     let result = forward_with_retry(
         client,
         &method,
@@ -1382,6 +1393,7 @@ async fn proxy_handler(
         body_bytes,
         &route.platform_id,
         &route.platform_prefix,
+        &route.platform_name,
         route.auto_switch,
         route.upstream_model.clone(),
         wants_early_flush,
@@ -1413,6 +1425,9 @@ struct Route {
     /// Platform path prefix — also the namespace used in `/v1/models` ids.
     platform_prefix: String,
     platform_id: String,
+    /// Platform display name, carried along for the key-switch event so the
+    /// retry loop never re-reads gui_config.json just to learn it.
+    platform_name: String,
     base_url: String,
     auto_switch: bool,
     /// Path forwarded upstream, e.g. "/v1/chat/completions".
@@ -1541,6 +1556,7 @@ impl<'a> RoutingTable<'a> {
         Ok(Route {
             platform_prefix: prefix,
             platform_id: platform.id.clone(),
+            platform_name: platform.name.clone(),
             base_url: platform.base_url.clone(),
             auto_switch: self.config.auto_switch,
             target_path: format!("/{}", full_path),
@@ -1581,9 +1597,19 @@ fn is_version_segment(seg: &str) -> bool {
 /// enough to trip `clippy::result_large_err` on every `Ok` path.
 fn sanitize_request_body(
     body_bytes: axum::body::Bytes,
-) -> Result<axum::body::Bytes, Box<axum::response::Response>> {
-    if body_bytes.is_empty() || serde_json::from_slice::<serde_json::Value>(&body_bytes).is_ok() {
-        return Ok(body_bytes);
+) -> Result<(axum::body::Bytes, Option<String>), Box<axum::response::Response>> {
+    if body_bytes.is_empty() {
+        return Ok((body_bytes, None));
+    }
+    // One parse does double duty: it validates the body AND yields the model
+    // name, so a 10 MB request body is no longer deserialized twice (three
+    // times when the namespace had to be stripped).
+    if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&body_bytes) {
+        let model = value
+            .get("model")
+            .and_then(|v| v.as_str())
+            .map(String::from);
+        return Ok((body_bytes, model));
     }
     if let Some(inner) = extract_json_from_http_text(&body_bytes) {
         info!(
@@ -1591,7 +1617,11 @@ fn sanitize_request_body(
             body_bytes.len(),
             inner.len()
         );
-        return Ok(inner.into());
+        let bytes: axum::body::Bytes = inner.into();
+        let model = serde_json::from_slice::<serde_json::Value>(&bytes)
+            .ok()
+            .and_then(|v| v.get("model").and_then(|m| m.as_str()).map(String::from));
+        return Ok((bytes, model));
     }
     if looks_like_http_request_text(&body_bytes) {
         // HTTP request-line text but no recoverable embedded JSON payload.
@@ -1704,10 +1734,11 @@ fn deduplicate_url_path(base_url: &str, target_path: &str) -> String {
     }
 
     if let Some((first_seg, rest_path)) = path.split_once('/') {
-        // Only deduplicate version-like segments: v1, v2, v3, v2023...
-        let is_version = first_seg.len() >= 2
-            && first_seg.starts_with('v')
-            && first_seg[1..].chars().all(|c| c.is_ascii_digit());
+        // Same rule as the router's `is_version_segment` (digits, optionally
+        // followed by an alphabetic suffix such as `beta`): the two used to
+        // disagree, so a `/v1beta/...` target was accepted by the router but
+        // never deduplicated here and got concatenated twice.
+        let is_version = is_version_segment(first_seg);
 
         if is_version && base.ends_with(&format!("/{}", first_seg)) {
             return format!("{}/{}", base, rest_path);
@@ -1776,18 +1807,17 @@ fn resolve_model_id(platform_id: &str, model_name: Option<&str>) -> Option<Strin
 fn get_keys_to_try(candidates: &[String], model_id: Option<&str>) -> Vec<String> {
     // Skip keys whose quota window is already exceeded or currently in cooldown
     // (e.g. rate-limited by a recent 429 —see `record_429`).
-    let mut available = if let Some(mid) = model_id {
+    //
+    // Candidate order is preserved here: the load-balancing shuffle happens
+    // ONCE per request (`rotation_order` in `forward_with_retry`). Re-shuffling
+    // on every attempt made `key_idx = (attempt-1) % len` land on a different
+    // random key each round, which made the "retry the same key with backoff,
+    // rotate only after N errors" policy below unreachable.
+    if let Some(mid) = model_id {
         crate::modules::quota_window::filter_available_keys(candidates, mid, "")
     } else {
         candidates.to_vec()
-    };
-
-    // Load balancing: shuffle available keys so traffic is distributed
-    // rather than always hitting key[0] first.
-    let mut rng = rand::thread_rng();
-    available.shuffle(&mut rng);
-
-    available
+    }
 }
 
 /// Helper: return IDs of every active key on a platform, preserving sort_order.
@@ -1847,6 +1877,29 @@ fn rate_limited_failure(
     }
 }
 
+/// Emit the "key switched" event the UI listens to.
+///
+/// Shared by the 429 and 5xx rotation paths (they carried the same ~30 lines),
+/// and fed from the `Route` so nothing re-reads gui_config.json for the name.
+fn announce_key_rotation(
+    platform_id: &str,
+    platform_name: &str,
+    model_identifier: &str,
+    key_id: &str,
+    next_key_id: &str,
+    reason: String,
+) {
+    crate::modules::log_bridge::emit_key_switched(crate::modules::log_bridge::KeySwitchedPayload {
+        platform_id: platform_id.to_string(),
+        platform_name: platform_name.to_string(),
+        model_name: model_identifier.to_string(),
+        disabled_key_id: key_id.to_string(),
+        next_key_id: next_key_id.to_string(),
+        reason,
+        disabled_until: 0,
+    });
+}
+
 /// Forward request with automatic key rotation on 429/500.
 /// Tracks quota per (model_id, key_id).
 #[allow(clippy::too_many_arguments)]
@@ -1858,6 +1911,7 @@ async fn forward_with_retry(
     body_bytes: axum::body::Bytes,
     platform_id: &str,
     platform_prefix: &str,
+    platform_name: &str,
     auto_switch: bool,
     model_name: Option<String>,
     // When true, a 2xx streaming response is committed with an immediate
@@ -1882,11 +1936,12 @@ async fn forward_with_retry(
     // producing a bogus "No active API keys available" for a pool that was
     // merely rate-limited and about to recover.
     let request_started_at = chrono::Utc::now().timestamp();
-    let mut retry_deadline: Option<i64> = if auto_switch {
-        Some(request_started_at + RETRY_BUDGET_BASE_SECS)
-    } else {
-        None
-    };
+    // The time budget is ALWAYS present: it only bounds how long we may keep
+    // retrying. `auto_switch` decides whether we may rotate to another key, and
+    // nothing else — it used to remove the budget entirely, so switching
+    // "auto switch" off also killed same-key retries and made any single 429
+    // surface as a 503 claiming the whole pool was rate-limited.
+    let mut retry_deadline: Option<i64> = Some(request_started_at + RETRY_BUDGET_BASE_SECS);
     // Set when we give up specifically because the whole key pool was cooling
     // down. Lets the caller report an accurate status (503 + Retry-After)
     // instead of the generic 502 that means "the upstream call failed".
@@ -1910,6 +1965,14 @@ async fn forward_with_retry(
 
     let model_identifier = model_name.clone().unwrap_or_else(|| "unknown".to_string());
 
+    // Tracker key for quota/cooldown state. An unregistered model has no id, so
+    // derive a stable synthetic one: with `None` the cooldown and quota filters
+    // were skipped entirely (a key that had just 429'd was retried at once) and
+    // nothing was ever counted.
+    let state_model_id: String = model_id
+        .clone()
+        .unwrap_or_else(|| format!("unregistered:{}", model_identifier));
+
     // Pre-load key values into a map to avoid repeated list_keys calls
     let key_value_map: std::collections::HashMap<String, String> = {
         let keys = crate::modules::keystore::list_keys(platform_id)?;
@@ -1921,11 +1984,30 @@ async fn forward_with_retry(
     // rate-limited" when `get_keys_to_try` returns empty mid-retry.
     let candidates = get_candidate_keys(platform_id, model_id.as_deref());
 
+    // Load balancing: shuffle the ORDER once per request. Rotating through one
+    // fixed order keeps the attempt → key mapping deterministic, which is what
+    // the per-key error budget relies on.
+    let mut rotation_order = candidates.clone();
+    {
+        let mut rng = rand::thread_rng();
+        rotation_order.shuffle(&mut rng);
+    }
+    // With auto-switch off the request stays on ONE key: rotating on 429/5xx is
+    // exactly what that switch disables. Truncating here (rather than skipping
+    // the rotation branch) also keeps the retry/backoff math consistent.
+    if !auto_switch {
+        rotation_order.truncate(1);
+    }
+    // Last key we actually sent with, so the per-key error counter can be reset
+    // on a real switch (by id — the index is not stable when the candidate set
+    // shrinks as keys enter cooldown).
+    let mut current_key_id: Option<String> = None;
+
     loop {
         attempt += 1;
         // Refresh keys_to_try each iteration so keys entering cooldown (429) or
         // disabled by a 500 on a previous attempt are excluded.
-        let keys_to_try = get_keys_to_try(&candidates, model_id.as_deref());
+        let keys_to_try = get_keys_to_try(&rotation_order, Some(state_model_id.as_str()));
 
         if keys_to_try.is_empty() {
             // Every candidate key is in a 429 cooldown or has an exceeded quota
@@ -1933,51 +2015,51 @@ async fn forward_with_retry(
             // expire and retry —this is what turns a transient multi-key 429
             // into a short delay instead of a hard failure.
             let mut waited = false;
-            if let Some(mid) = model_id.as_ref() {
-                if let Some(expiry) =
-                    crate::modules::quota_window::earliest_cooldown_expiry(&candidates, mid)
-                {
-                    let now = chrono::Utc::now().timestamp();
-                    if expiry > now {
-                        // Record the soonest moment the pool can recover, even
-                        // if we end up not waiting for it — the caller uses it
-                        // for the Retry-After header on the 503 below.
-                        rate_limited_until = Some(expiry);
-                        // Wait for the FULL cooldown rather than a truncated
-                        // slice: the previous clamp(1, 30) capped the sleep at
-                        // 30s while cooldowns can reach 30s *plus* elapsed
-                        // retry time, so a "wait" could expire before the key
-                        // actually became available and burn an attempt.
-                        let wait = (expiry - now + RETRY_BUDGET_GRACE_SECS).max(1) as u64;
-                        // Extend the budget to cover this cooldown when the
-                        // remaining budget is too short, bounded by
-                        // RETRY_BUDGET_MAX_SECS measured from request start.
-                        if let Some(deadline) = retry_deadline.as_mut() {
-                            let needed = now + wait as i64;
-                            let hard_cap = request_started_at + RETRY_BUDGET_MAX_SECS;
-                            if *deadline < needed && needed <= hard_cap {
-                                info!(
-                                    "[req {}] extending retry budget to {}s (from request start) to wait out 429 cooldown (attempt {})",
-                                    req_id,
-                                    needed - request_started_at,
-                                    attempt
-                                );
-                                *deadline = needed;
-                            }
-                        }
-                        let budget_left = retry_deadline
-                            .map(|d| d - chrono::Utc::now().timestamp())
-                            .unwrap_or(0);
-                        // Only wait if it fits within the (possibly extended)
-                        // retry budget.
-                        if budget_left > 0 && (budget_left as u64) >= wait {
-                            warn!(
-                                "[req {}] all keys rate-limited (429 cooldown), waiting {}s before retry (attempt {})",
-                                req_id, wait, attempt
+            // `state_model_id` (never `model_id`): an unregistered model gets a
+            // synthetic tracker id, so it must be honoured here too.
+            if let Some(expiry) =
+                crate::modules::quota_window::earliest_cooldown_expiry(&candidates, &state_model_id)
+            {
+                let now = chrono::Utc::now().timestamp();
+                if expiry > now {
+                    // Record the soonest moment the pool can recover, even
+                    // if we end up not waiting for it — the caller uses it
+                    // for the Retry-After header on the 503 below.
+                    rate_limited_until = Some(expiry);
+                    // Wait for the FULL cooldown rather than a truncated
+                    // slice: the previous clamp(1, 30) capped the sleep at
+                    // 30s while cooldowns can reach 30s *plus* elapsed
+                    // retry time, so a "wait" could expire before the key
+                    // actually became available and burn an attempt.
+                    let wait = (expiry - now + RETRY_BUDGET_GRACE_SECS).max(1) as u64;
+                    // Extend the budget to cover this cooldown when the
+                    // remaining budget is too short, bounded by
+                    // RETRY_BUDGET_MAX_SECS measured from request start.
+                    if let Some(deadline) = retry_deadline.as_mut() {
+                        let needed = now + wait as i64;
+                        let hard_cap = request_started_at + RETRY_BUDGET_MAX_SECS;
+                        if *deadline < needed && needed <= hard_cap {
+                            info!(
+                                "[req {}] extending retry budget to {}s (from request start) to wait out 429 cooldown (attempt {})",
+                                req_id,
+                                needed - request_started_at,
+                                attempt
                             );
-                            tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
-                            waited = true;
+                            *deadline = needed;
                         }
+                    }
+                    let budget_left = retry_deadline
+                        .map(|d| d - chrono::Utc::now().timestamp())
+                        .unwrap_or(0);
+                    // Only wait if it fits within the (possibly extended)
+                    // retry budget.
+                    if budget_left > 0 && (budget_left as u64) >= wait {
+                        warn!(
+                            "[req {}] all keys rate-limited (429 cooldown), waiting {}s before retry (attempt {})",
+                            req_id, wait, attempt
+                        );
+                        tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+                        waited = true;
                     }
                 }
             }
@@ -2005,25 +2087,30 @@ async fn forward_with_retry(
             continue;
         }
 
-        // Pick the next key (cycling through available keys; the list is
-        // refreshed each iteration, so rotating by attempt spreads load).
+        // Pick the next key: rotate through the request's fixed order and let
+        // the candidate set shrink as keys enter cooldown.
         let key_idx = ((attempt as usize) - 1) % keys_to_try.len();
         let key_id = &keys_to_try[key_idx];
-        // Reset per-key error counter whenever we switch to a different key.
-        if keys_to_try.len() > 1 && attempt > 1 {
-            let prev_idx = ((attempt as usize) - 2) % keys_to_try.len();
-            if key_idx != prev_idx {
-                current_key_errors = 0;
-            }
+        // Reset the per-key error counter only when we actually switch key —
+        // compared by id, because the same index can point at a different key
+        // once the candidate list shrinks (and the reverse).
+        if current_key_id.as_deref() != Some(key_id.as_str()) {
+            current_key_errors = 0;
+            current_key_id = Some(key_id.clone());
         }
 
         // Look up key value from pre-loaded map (avoids file I/O per retry)
         let api_key_value = match key_value_map.get(key_id) {
             Some(val) => val.clone(),
             None => {
-                // Key was deleted between retries, skip to next attempt
-                info!("Key '{}' not found in key map, skipping to next attempt", key_id);
-                continue;
+                // The candidate list was read after the key map, so a hit here
+                // means the key was deleted mid-flight. `continue` would spin:
+                // the candidate list is rebuilt per attempt and would keep
+                // returning the same missing id without ever awaiting. Fail
+                // fast instead.
+                last_error = format!("Key '{}' is missing from the keystore", key_id);
+                warn!("{}", last_error);
+                break;
             }
         };
 
@@ -2042,12 +2129,13 @@ async fn forward_with_retry(
         // conversations failing with "unexpected status 422" through the proxy
         // while the in-app test (single Content-Type) worked fine.
         for (key, value) in original_headers.iter() {
-            let key_str = key.as_str().to_lowercase();
-            if key_str != "host"
-                && key_str != "authorization"
-                && key_str != "content-length"
-                && key_str != "content-type"
-            {
+            // `HeaderName::as_str()` is already lowercase, so the previous
+            // `to_lowercase()` allocated a String per header per attempt on the
+            // request hot path for nothing.
+            if !matches!(
+                key.as_str(),
+                "host" | "authorization" | "content-length" | "content-type"
+            ) {
                 req_builder = req_builder.header(key.clone(), value.clone());
             }
         }
@@ -2073,12 +2161,28 @@ async fn forward_with_retry(
             Ok(r) => r,
             Err(e) => {
                 last_error = format!("Request failed: {}", e);
+                current_key_errors += 1;
                 let budget_left =
                     retry_deadline.map(|d| d - chrono::Utc::now().timestamp()).unwrap_or(0);
                 if budget_left > 0 {
-                    info!("Connection error, retrying (budget left {}s): {}", budget_left, e);
+                    // Back off before retrying. Without a sleep this re-sent in a
+                    // tight loop (a closed port / DNS failure returns in
+                    // milliseconds), burning the whole budget in thousands of
+                    // attempts.
+                    let base_backoff = 2_u64.pow(std::cmp::min(current_key_errors, 5));
+                    let jitter = rand::random::<u64>() % (base_backoff.max(1));
+                    let backoff_secs = std::cmp::min(budget_left as u64, base_backoff + jitter);
+                    info!(
+                        "Connection error, retrying in {}s (budget left {}s): {}",
+                        backoff_secs, budget_left, e
+                    );
+                    tokio::time::sleep(std::time::Duration::from_secs(backoff_secs)).await;
                     continue;
                 }
+                // A transport failure, not a rate limit: drop any 429 recovery
+                // time carried over from an earlier cooldown wait so the caller
+                // reports the real cause (502) instead of a stale 503.
+                rate_limited_until = None;
                 break;
             }
         };
@@ -2092,9 +2196,7 @@ async fn forward_with_retry(
         // key in rapid succession, which is exactly what triggers account-level
         // rate limits on providers like SenseNova.
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            if let Some(mid) = &model_id {
-                let _ = crate::modules::quota_window::record_429_error(key_id, mid, platform_id);
-            }
+            let _ = crate::modules::quota_window::record_429_error(key_id, &state_model_id, platform_id);
             current_key_errors += 1;
             warn!("429 from {}, key[{}]={}, model={} (consecutive errors on this key: {})",
                 target_url, key_idx, key_id, model_identifier, current_key_errors);
@@ -2105,37 +2207,31 @@ async fn forward_with_retry(
             // the caller classifies this as an upstream rate limit (503 +
             // Retry-After) instead of a generic 502 proxy error.
             if budget_left <= 0 {
-                if let Some(mid) = model_id.as_ref() {
-                    rate_limited_until =
-                        crate::modules::quota_window::earliest_cooldown_expiry(&candidates, mid)
-                            .or_else(|| Some(chrono::Utc::now().timestamp() + 1));
-                } else {
-                    rate_limited_until = Some(chrono::Utc::now().timestamp() + 1);
-                }
+                rate_limited_until = crate::modules::quota_window::earliest_cooldown_expiry(
+                    &candidates,
+                    &state_model_id,
+                )
+                .or_else(|| Some(chrono::Utc::now().timestamp() + 1));
                 break;
             }
             let num_keys = keys_to_try.len();
             // If we've hit the rotation threshold (errors >= number of keys),
             // switch to the next key. Otherwise, retry the same key with
-            // exponential backoff + jitter.
-            if current_key_errors >= num_keys as u32 {
+            // exponential backoff + jitter. A single-key pool never rotates:
+            // `(idx + 1) % 1` would point at the key that was just limited.
+            if num_keys > 1 && current_key_errors >= num_keys as u32 {
                 // Rotation: emit event and move to next key.
                 if let Some(next_key_id) = keys_to_try.get((key_idx + 1) % num_keys) {
-                    let platform_name = crate::modules::config::load_app_config()
-                        .ok()
-                        .and_then(|c| c.platforms.into_iter().find(|p| p.id == platform_id))
-                        .map(|p| p.name)
-                        .unwrap_or_else(|| platform_prefix.to_string());
-                    crate::modules::log_bridge::emit_key_switched(
-                        crate::modules::log_bridge::KeySwitchedPayload {
-                            platform_id: platform_id.to_string(),
-                            platform_name,
-                            model_name: model_identifier.clone(),
-                            disabled_key_id: key_id.clone(),
-                            next_key_id: next_key_id.clone(),
-                            reason: format!("Rate limited (429) - exhausted {} retries on key, rotating", num_keys),
-                            disabled_until: 0,
-                        },
+                    announce_key_rotation(
+                        platform_id,
+                        platform_name,
+                        &model_identifier,
+                        key_id,
+                        next_key_id,
+                        format!(
+                            "Rate limited (429) - exhausted {} retries on key, rotating",
+                            num_keys
+                        ),
                     );
                 }
                 info!(
@@ -2174,10 +2270,7 @@ async fn forward_with_retry(
             // without this call the cooldown/reason fields stayed at their
             // defaults forever, so a key that kept returning 5xx was retried in
             // place instead of being rotated away.
-            if let Some(mid) = &model_id {
-                let _ = crate::modules::quota_window::record_500_error(key_id, mid, platform_id);
-            }
-
+            let _ = crate::modules::quota_window::record_500_error(key_id, &state_model_id, platform_id);
             // NEVER disable keys —only rotate or retry with backoff.
             // Keys are a precious resource; disabling them on transient server
             // errors would leave the proxy unable to serve requests until the
@@ -2190,24 +2283,21 @@ async fn forward_with_retry(
                 retry_deadline.map(|d| d - chrono::Utc::now().timestamp()).unwrap_or(0);
             let num_keys = keys_to_try.len();
 
-            // Emit key-switched event only when actually rotating.
-            if current_key_errors >= num_keys as u32 && budget_left > 0 {
+            // Emit key-switched event only when actually rotating (and never
+            // for a single-key pool, where the "next" key would be itself).
+            if num_keys > 1 && current_key_errors >= num_keys as u32 && budget_left > 0 {
                 if let Some(next_key_id) = keys_to_try.get((key_idx + 1) % num_keys) {
-                    let platform_name = crate::modules::config::load_app_config()
-                        .ok()
-                        .and_then(|c| c.platforms.into_iter().find(|p| p.id == platform_id))
-                        .map(|p| p.name)
-                        .unwrap_or_else(|| platform_prefix.to_string());
-                    crate::modules::log_bridge::emit_key_switched(
-                        crate::modules::log_bridge::KeySwitchedPayload {
-                            platform_id: platform_id.to_string(),
-                            platform_name,
-                            model_name: model_identifier.clone(),
-                            disabled_key_id: key_id.clone(),
-                            next_key_id: next_key_id.clone(),
-                            reason: format!("Server error {} - exhausted {} retries, rotating", status.as_u16(), num_keys),
-                            disabled_until: 0,
-                        }
+                    announce_key_rotation(
+                        platform_id,
+                        platform_name,
+                        &model_identifier,
+                        key_id,
+                        next_key_id,
+                        format!(
+                            "Server error {} - exhausted {} retries, rotating",
+                            status.as_u16(),
+                            num_keys
+                        ),
                     );
                 }
                 info!(
@@ -2224,6 +2314,10 @@ async fn forward_with_retry(
 
             last_error = format!("HTTP {} from upstream", status);
             if budget_left <= 0 {
+                // Last failure was a 5xx, not a rate limit: clear any 429
+                // recovery time left over from an earlier cooldown wait, or a
+                // legit 502 would be reported as a 503.
+                rate_limited_until = None;
                 break;
             }
             // Retry same key with exponential backoff + jitter.
@@ -2243,9 +2337,7 @@ async fn forward_with_retry(
         // key, causing conversations to fail with "No active API keys" for no
         // apparent reason (a key hitting repeated 404s would be "used up").
         if status.is_success() {
-            if let Some(mid) = &model_id {
-                let _ = crate::modules::quota_window::record_api_call(key_id, mid, platform_id);
-            }
+            let _ = crate::modules::quota_window::record_api_call(key_id, &state_model_id, platform_id);
         }
 
         // Capture response headers before consuming body.
@@ -2256,8 +2348,8 @@ async fn forward_with_retry(
         // content-length automatically when the body is a fixed-size buffer.
         let response_headers: Vec<(String, String)> = resp.headers().iter()
             .filter(|(key, _)| {
-                let k = key.as_str().to_lowercase();
-                k != "transfer-encoding" && k != "content-length"
+                // `HeaderName::as_str()` is already lowercase.
+                !matches!(key.as_str(), "transfer-encoding" | "content-length")
             })
             .map(|(key, value)| (key.as_str().to_string(), value.to_str().unwrap_or("").to_string()))
             .collect();
@@ -2266,8 +2358,7 @@ async fn forward_with_retry(
         // to the client. OpenAI / Anthropic streaming uses `text/event-stream`;
         // non-streaming responses use `application/json` (or no content-type).
         let is_streaming = response_headers.iter().any(|(k, v)| {
-            k.to_lowercase() == "content-type"
-                && v.to_lowercase().contains("text/event-stream")
+            k == "content-type" && v.to_ascii_lowercase().contains("text/event-stream")
         });
 
         let mut response_builder = axum::response::Response::builder().status(status);
@@ -2330,6 +2421,27 @@ async fn forward_with_retry(
             );
             return response_builder
                 .body(body)
+                .map_err(|e| ProxyFailure::Other(format!("Failed to build response: {}", e)));
+        }
+
+        // A very large non-streaming body (images/audio as base64, big batch
+        // results) would be buffered whole just to read `usage`. Above this
+        // size relay it as a raw stream and skip usage counting — an unbounded
+        // in-memory copy is the one failure mode a pass-through proxy must not
+        // have.
+        let oversized = resp
+            .content_length()
+            .map(|len| len > MAX_BUFFERED_RESPONSE_BYTES)
+            .unwrap_or(false);
+        if oversized {
+            info!(
+                "[req {}] response is {} bytes (> {}), relaying as a raw stream without usage parsing",
+                req_id,
+                resp.content_length().unwrap_or(0),
+                MAX_BUFFERED_RESPONSE_BYTES
+            );
+            return response_builder
+                .body(axum::body::Body::from_stream(resp.bytes_stream()))
                 .map_err(|e| ProxyFailure::Other(format!("Failed to build response: {}", e)));
         }
 
@@ -3017,24 +3129,28 @@ mod tests {
 
     #[test]
     fn test_sanitize_request_body_passes_json_and_recovers_http_text() {
-        // Plain JSON passes through untouched.
+        // Plain JSON passes through untouched, and the model name comes back
+        // from the same parse (no second deserialization in the handler).
         let json = bytes::Bytes::from_static(br#"{"model":"x","messages":[]}"#);
-        assert_eq!(
-            sanitize_request_body(json.clone()).expect("valid JSON must pass"),
-            json
-        );
+        let (out, model) = sanitize_request_body(json.clone()).expect("valid JSON must pass");
+        assert_eq!(out, json);
+        assert_eq!(model.as_deref(), Some("x"));
 
         // Empty body stays empty (GET-style requests reach the upstream as-is).
         let empty = bytes::Bytes::new();
-        assert!(sanitize_request_body(empty).expect("empty body must pass").is_empty());
+        let (out, model) = sanitize_request_body(empty).expect("empty body must pass");
+        assert!(out.is_empty());
+        assert!(model.is_none());
 
         // An HTTP-text body with an embedded JSON payload is unwrapped.
         let http_text = bytes::Bytes::from_static(
             b"POST http://192.168.9.193:5343/sensenova/v1/chat/completions HTTP/1.1\r\nContent-Type: application/json\r\n\r\n{\"model\":\"sensenova-6.8-flash-lite\",\"messages\":[]}",
         );
-        let recovered = sanitize_request_body(http_text).expect("embedded JSON must be recovered");
+        let (recovered, model) =
+            sanitize_request_body(http_text).expect("embedded JSON must be recovered");
         let v: serde_json::Value = serde_json::from_slice(&recovered).expect("must be JSON");
         assert_eq!(v["model"], "sensenova-6.8-flash-lite");
+        assert_eq!(model.as_deref(), Some("sensenova-6.8-flash-lite"));
     }
 
     #[test]
@@ -3517,7 +3633,7 @@ mod tests {
         });
         tokio::time::sleep(std::time::Duration::from_millis(150)).await;
 
-        let client = PROXY_CLIENT.read().unwrap().clone();
+        let client = PROXY_CLIENT.read().unwrap_or_else(|e| e.into_inner()).clone();
         let base = format!("http://{}", proxy_addr);
 
         // 1. Model discovery lists namespaced ids for every platform.

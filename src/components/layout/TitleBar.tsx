@@ -8,18 +8,28 @@ export default function TitleBar() {
 
   useEffect(() => {
     const win = getCurrentWindow();
-    win.isMaximized().then(setMaximized);
+    let cancelled = false;
+    win.isMaximized().then(v => { if (!cancelled) setMaximized(v); });
 
     let unlistenFn: (() => void) | null = null;
 
     const setup = async () => {
-      unlistenFn = await win.onResized(() => {
-        win.isMaximized().then(setMaximized);
+      const unlisten = await win.onResized(() => {
+        win.isMaximized().then(v => { if (!cancelled) setMaximized(v); });
       });
+      // The component can unmount (e.g. switching to Mini View) before
+      // `onResized` resolves; the cleanup would then see a null handle and the
+      // listener would stay registered forever.
+      if (cancelled) {
+        unlisten();
+      } else {
+        unlistenFn = unlisten;
+      }
     };
     setup();
 
     return () => {
+      cancelled = true;
       if (unlistenFn) unlistenFn();
     };
   }, []);
@@ -39,10 +49,9 @@ export default function TitleBar() {
 
   return (
     <div
-      className="flex items-center justify-between h-9 flex-shrink-0 select-none border-b border-gray-200/60 dark:border-base-200/60"
+      className="flex items-center justify-between h-9 flex-shrink-0 select-none border-b border-gray-200/60 dark:border-base-200/60 z-toast"
       data-tauri-drag-region
       style={{
-        zIndex: 9999,
         cursor: 'default',
         userSelect: 'none',
         WebkitUserSelect: 'none',
@@ -56,6 +65,7 @@ export default function TitleBar() {
           onClick={handleMinimize}
           className="w-11 h-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/70 dark:hover:bg-white/10 transition-colors"
           title="Minimize"
+          aria-label="Minimize"
         >
           <Minus size={14} />
         </button>
@@ -63,6 +73,7 @@ export default function TitleBar() {
           onClick={handleMaximize}
           className="w-11 h-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/70 dark:hover:bg-white/10 transition-colors"
           title={maximized ? 'Restore' : 'Maximize'}
+          aria-label={maximized ? 'Restore' : 'Maximize'}
         >
           {maximized ? (
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3">
@@ -77,6 +88,7 @@ export default function TitleBar() {
           onClick={handleClose}
           className="w-11 h-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-white dark:hover:text-white hover:bg-red-500 dark:hover:bg-red-500 transition-colors"
           title="Close"
+          aria-label="Close"
         >
           <X size={14} />
         </button>

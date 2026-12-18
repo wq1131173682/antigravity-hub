@@ -1,10 +1,19 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
+use once_cell::sync::Lazy;
 use crate::models::Model;
 
 use super::platform_manager;
 
 const MODELS_FILE: &str = "models.json";
+
+/// Serialises read-modify-write cycles on `models.json` (see keystore.rs).
+static MODEL_STORE_LOCK: Lazy<Mutex<()>> = Lazy::new(|| Mutex::new(()));
+
+fn lock_store() -> std::sync::MutexGuard<'static, ()> {
+    MODEL_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// Simple storage for models
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -37,7 +46,11 @@ fn save_store(store: &ModelStore) -> Result<(), String> {
     let path = get_models_file_path()?;
     let content = serde_json::to_string_pretty(store)
         .map_err(|e| format!("serialize models failed: {}", e))?;
-    fs::write(&path, content).map_err(|e| format!("write models failed: {}", e))
+    // temp + rename: `fs::write` truncates in place, so an interrupted write
+    // left a half-written models.json that no longer parsed.
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, &content).map_err(|e| format!("write models failed: {}", e))?;
+    fs::rename(&tmp, &path).map_err(|e| format!("replace models failed: {}", e))
 }
 
 /// List all models for a platform
@@ -71,6 +84,7 @@ pub fn add_model(
     max_input_tokens: Option<u64>,
     max_output_tokens: Option<u64>,
 ) -> Result<Model, String> {
+    let _guard = lock_store();
     let mut store = load_store()?;
     let mut model = Model::new(platform_id, model_name, display_name);
     if let Some(v) = per_5hour { model.per_5hour = v; }
@@ -96,6 +110,7 @@ pub fn update_model(
     max_input_tokens: Option<Option<u64>>,
     max_output_tokens: Option<Option<u64>>,
 ) -> Result<Model, String> {
+    let _guard = lock_store();
     let mut store = load_store()?;
     let model = store.models.iter_mut()
         .find(|m| m.id == model_id)
@@ -116,6 +131,7 @@ pub fn update_model(
 
 /// Delete a model
 pub fn delete_model(model_id: &str) -> Result<(), String> {
+    let _guard = lock_store();
     let mut store = load_store()?;
     let pos = store.models.iter().position(|m| m.id == model_id)
         .ok_or_else(|| format!("Model not found: {}", model_id))?;
@@ -130,6 +146,7 @@ pub fn delete_model(model_id: &str) -> Result<(), String> {
 
 /// Delete all models for a platform
 pub fn delete_platform_models(platform_id: &str) -> Result<(), String> {
+    let _guard = lock_store();
     let mut store = load_store()?;
     store.models.retain(|m| m.platform_id != platform_id);
     save_store(&store)

@@ -38,6 +38,7 @@ export function NavSettings({
                     onClick={() => setMiniView(true)}
                     className="w-10 h-10 rounded-full bg-gray-100 dark:bg-base-200 hover:bg-gray-200 dark:hover:bg-base-100 flex items-center justify-center transition-colors"
                     title={t('nav.mini_view', 'Mini View')}
+                    aria-label={t('nav.mini_view', 'Mini View')}
                 >
                     <Minimize2 className="w-5 h-5 text-gray-700 dark:text-gray-300" />
                 </button>
@@ -47,6 +48,7 @@ export function NavSettings({
                     onClick={onThemeToggle}
                     className="w-10 h-10 rounded-full bg-gray-100 dark:bg-base-200 hover:bg-gray-200 dark:hover:bg-base-100 flex items-center justify-center transition-colors"
                     title={theme === 'light' ? t('nav.theme_to_dark') : t('nav.theme_to_light')}
+                    aria-label={theme === 'light' ? t('nav.theme_to_dark') : t('nav.theme_to_light')}
                 >
                     {theme === 'light' ? (
                         <Moon className="w-5 h-5 text-gray-700 dark:text-gray-300" />

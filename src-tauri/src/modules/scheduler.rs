@@ -19,12 +19,12 @@ pub fn start_scheduler() {
             match crate::modules::quota_window::clean_expired_disabled() {
                 Ok(reenabled) => {
                     if !reenabled.is_empty() {
-                        info!("Re-enabled {} keys after backoff period ended", reenabled.len());
-                        
-                        // Also re-enable them in the keystore
-                        for key_id in &reenabled {
-                            let _ = crate::modules::keystore::set_key_status(key_id, false, None, None);
-                        }
+                        // Only the quota window holds the 429/500 cooldown
+                        // (disabled_until). The keystore status is the user's
+                        // deliberate switch: re-enabling keys there used to
+                        // flip a key the user had disabled by hand back to
+                        // Active as soon as any cooldown on it expired.
+                        info!("Cleared expired backoff on {} key(s)", reenabled.len());
                     }
                 }
                 Err(e) => {

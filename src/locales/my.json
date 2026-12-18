@@ -134,6 +134,9 @@
       "checking": "Checking...",
       "check_completed": "Check completed",
       "check_failed": "Check failed",
+      "install_failed": "ဒေါင်းလုဒ်/ထည့်သွင်းမှု မအောင်မြင်ပါ",
+      "install": "ဒေါင်းလုဒ်လုပ်ပြီး ထည့်သွင်းပါ",
+      "installing": "ထည့်သွင်းနေသည်...",
       "new_version": "New version available",
       "current": "Already up to date",
       "auto_desc": "Automatically check for updates on startup"

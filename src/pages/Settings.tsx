@@ -98,6 +98,9 @@ function Settings() {
         }
         setCheckingUpdate(false);
       });
+      // `listen` is async: if the page unmounted meanwhile, the cleanup already
+      // ran against a null ref and the listener would leak.
+      if (cancelled) { unlisten(); return; }
       unlistenCheckRef.current = unlisten;
     };
     setupListener();
@@ -135,6 +138,14 @@ function Settings() {
         setInstalling(false);
         setUpdateStatus(`${t('settings.update.install_failed')}: ${event.payload.message ?? ''}`);
       });
+      if (cancelled) {
+        // Unmounted while the listeners were being registered — drop them all.
+        unlistenProgress();
+        unlistenFinished();
+        unlistenCompleted();
+        unlistenFailed();
+        return;
+      }
       unlistenProgressRef.current = () => {
         unlistenProgress();
         unlistenFinished();
@@ -185,6 +196,9 @@ function Settings() {
       // Save upstream proxy URL
       await invoke('set_upstream_proxy_url', { proxyUrl: proxyUrlInput.trim() || null });
 
+      // Save auto-switch (persisted to gui_config.json, what the proxy reads)
+      await invoke('set_auto_switch_cmd', { enabled: autoSwitch });
+
       // Load updated config from backend
       loadConfig();
       showToast(t('common.success'), 'success');
@@ -198,6 +212,14 @@ function Settings() {
   const handleLanguageChange = (lang: string) => {
     i18n.changeLanguage(lang);
   };
+
+  // Locale-independent failure check: the status is composed from these two
+  // localized labels, and the old `includes('失败') || includes('failed')`
+  // matched only zh/en — every other language rendered failures green.
+  const updateFailed = updateStatus !== null && (
+    updateStatus.startsWith(t('settings.update.check_failed')) ||
+    updateStatus.startsWith(t('settings.update.install_failed'))
+  );
 
   return (
     <div className="h-full w-full overflow-y-auto">
@@ -264,7 +286,7 @@ function Settings() {
                   checked={autoSwitch}
                   onChange={(e) => setAutoSwitch(e.target.checked)}
                 />
-                <div className="w-9 h-5 bg-gray-200 dark:bg-base-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500" />
+                <div className="w-9 h-5 bg-gray-200 dark:bg-base-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:bg-blue-500" />
               </label>
             </div>
           </div>
@@ -379,13 +401,13 @@ function Settings() {
               )}
               {installing && (
                 <span className="px-4 py-2 text-sm text-green-600 dark:text-green-400">
-                  {t('settings.update.checking')}
+                  {t('settings.update.installing')}
                 </span>
               )}
             </div>
           </div>
           {updateStatus && (
-            <p className={`text-sm mt-3 ${updateStatus.includes('失败') || updateStatus.includes('failed') ? 'text-red-500' : 'text-green-600 dark:text-green-400'}`}>
+            <p className={`text-sm mt-3 ${updateFailed ? 'text-red-500' : 'text-green-600 dark:text-green-400'}`}>
               {updateStatus}
             </p>
           )}
@@ -395,10 +417,12 @@ function Settings() {
                 <span>{t('update_notification.downloading')}</span>
                 <span>{Math.round((downloadProgress.chunk / downloadProgress.total) * 100)}%</span>
               </div>
-              <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
+              <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2 overflow-hidden">
+                {/* DESIGN §3: scale a full-width fill with transform, never
+                    transition `width` — that reflows on every progress tick. */}
                 <div
-                  className="bg-blue-500 h-2 rounded-full transition-[width] duration-300"
-                  style={{ width: `${(downloadProgress.chunk / downloadProgress.total) * 100}%` }}
+                  className="bg-blue-500 h-2 rounded-full origin-left transition-transform duration-300"
+                  style={{ transform: `scaleX(${downloadProgress.chunk / downloadProgress.total})` }}
                 />
               </div>
             </div>

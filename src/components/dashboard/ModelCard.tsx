@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, memo } from 'react';
 import { AlertTriangle, ChevronDown, Hash } from 'lucide-react';
 import { QuotaBar } from '../common/QuotaBar';
 import { quotaStatus, STATUS_TEXT, STATUS_BAR_SOLID } from '../../utils/status';
@@ -228,10 +228,9 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
                     </div>
                     <div className="h-1 w-full rounded-full overflow-hidden bg-gray-100 dark:bg-base-300">
                       <div
-                        className="h-full w-full origin-left rounded-full transition-transform duration-300"
+                        className={`h-full w-full origin-left rounded-full transition-transform duration-300 ${STATUS_BAR_SOLID[statusDay]}`}
                         style={{
                           transform: `scaleX(${model.per_day > 0 ? Math.min(1, u.day.count / model.per_day) : 0})`,
-                          backgroundColor: statusDay === 'danger' ? '#f43f5e' : statusDay === 'warn' ? '#f59e0b' : '#10b981',
                         }}
                       />
                     </div>
@@ -247,10 +246,9 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
                     </div>
                     <div className="h-1 w-full rounded-full overflow-hidden bg-gray-100 dark:bg-base-300">
                       <div
-                        className="h-full w-full origin-left rounded-full transition-transform duration-300"
+                        className={`h-full w-full origin-left rounded-full transition-transform duration-300 ${STATUS_BAR_SOLID[statusMon]}`}
                         style={{
                           transform: `scaleX(${model.per_month > 0 ? Math.min(1, u.month.count / model.per_month) : 0})`,
-                          backgroundColor: statusMon === 'danger' ? '#f43f5e' : statusMon === 'warn' ? '#f59e0b' : '#10b981',
                         }}
                       />
                     </div>
@@ -275,4 +273,6 @@ export function ModelCard({ model, usageEntries, defaultExpanded = false, namesp
   );
 }
 
-export default ModelCard;
+// memo: the Dashboard re-renders every 3s (token stats poll) and on every
+// store update; without it each of the N model cards re-rendered with it.
+export default memo(ModelCard);

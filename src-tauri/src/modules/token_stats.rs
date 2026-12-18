@@ -111,26 +111,46 @@ fn maybe_save(store: &TokenStatsStore, now: i64) {
 /// Record token usage attributed to a specific platform (aggregate + platform).
 pub fn record_usage_for_platform(platform_id: Option<&str>, prompt: u64, completion: u64) {
     let now = chrono::Utc::now().timestamp();
-    if let Ok(mut store) = TOKEN_STATS.lock() {
+    // Mutate under the lock, then clone a snapshot and persist OUTSIDE it:
+    // `maybe_save` pretty-prints the whole store to disk, and this runs on the
+    // proxy hot path — holding the global mutex across that write blocked every
+    // concurrent request.
+    let snapshot = {
+        let Ok(mut store) = TOKEN_STATS.lock() else { return };
         store.aggregate.add(prompt, completion, now);
         if let Some(pid) = platform_id {
             let entry = store.per_platform.entry(pid.to_string()).or_default();
             entry.add(prompt, completion, now);
         }
-        maybe_save(&store, now);
-    }
+        store.clone()
+    };
+    maybe_save(&snapshot, now);
 }
 
 /// Record a streaming request attributed to a specific platform.
 pub fn record_streaming_for_platform(platform_id: Option<&str>) {
     let now = chrono::Utc::now().timestamp();
-    if let Ok(mut store) = TOKEN_STATS.lock() {
+    let snapshot = {
+        let Ok(mut store) = TOKEN_STATS.lock() else { return };
         store.aggregate.add_streaming(now);
         if let Some(pid) = platform_id {
             let entry = store.per_platform.entry(pid.to_string()).or_default();
             entry.add_streaming(now);
         }
-        maybe_save(&store, now);
+        store.clone()
+    };
+    maybe_save(&snapshot, now);
+}
+
+/// Force a save regardless of the throttle window (called on app exit so the
+/// last few seconds of counters are not lost).
+pub fn flush() {
+    let snapshot = TOKEN_STATS.lock().map(|s| s.clone()).ok();
+    if let Some(snapshot) = snapshot {
+        save_to_disk(&snapshot);
+        if let Ok(mut last) = LAST_SAVED.lock() {
+            *last = chrono::Utc::now().timestamp();
+        }
     }
 }
 

@@ -134,6 +134,9 @@
       "checking": "Checking...",
       "check_completed": "Check completed",
       "check_failed": "Check failed",
+      "install_failed": "下載/安裝失敗",
+      "install": "下載並安裝",
+      "installing": "正在安裝...",
       "new_version": "New version available",
       "current": "Already up to date",
       "auto_desc": "Automatically check for updates on startup"

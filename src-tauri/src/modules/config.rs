@@ -66,6 +66,23 @@ pub fn get_upstream_proxy_url() -> Result<Option<String>, String> {
     Ok(config.upstream_proxy_url)
 }
 
+/// Update the auto-switch flag in config.
+///
+/// This is the only place that flag is stored: `proxy.rs` reads it from
+/// `AppConfig` on every request, so writing it anywhere else (e.g. the quota
+/// window state) produced a second source of truth the proxy never consulted.
+/// The new value takes effect on the next request — no restart needed.
+pub fn set_auto_switch(enabled: bool) -> Result<(), String> {
+    let mut config = load_app_config()?;
+    config.auto_switch = enabled;
+    save_app_config(&config)
+}
+
+/// Read the auto-switch flag from config.
+pub fn get_auto_switch() -> Result<bool, String> {
+    Ok(load_app_config()?.auto_switch)
+}
+
 /// Save application configuration
 pub fn save_app_config(config: &AppConfig) -> Result<(), String> {
     let data_dir = platform_manager::get_data_dir()?;

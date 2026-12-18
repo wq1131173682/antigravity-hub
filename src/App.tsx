@@ -5,7 +5,6 @@ import Accounts from './pages/Accounts';
 import Settings from './pages/Settings';
 import ThemeManager from './components/common/ThemeManager';
 import { useEffect } from 'react';
-import { useConfigStore } from './stores/useConfigStore';
 import { useTranslation } from 'react-i18next';
 
 const router = createBrowserRouter([
@@ -21,19 +20,25 @@ const router = createBrowserRouter([
 ]);
 
 function App() {
-  const { loadConfig } = useConfigStore();
   const { i18n } = useTranslation();
 
-  useEffect(() => {
-    loadConfig();
-  }, [loadConfig]);
+  // Config loading lives in ThemeManager (which also re-shows the window once
+  // the config is in). Calling `loadConfig()` here too meant two `load_config`
+  // IPC round-trips — and two gui_config.json reads — on every startup.
 
+  // Keep <html dir> in sync with the active language. Arabic is the only RTL
+  // locale, and App.css keys its RTL font / `rtl:` variants off [dir="rtl"].
+  // This listens to i18next instead of reading config once: the previous
+  // version read `config.language` on mount (before the async loadConfig had
+  // returned, so it was always null) and never ran again — the Settings
+  // language switch left `dir` at `ltr` for good.
   useEffect(() => {
-    if (useConfigStore.getState().config?.language) {
-      const lang = useConfigStore.getState().config!.language;
-      i18n.changeLanguage(lang);
-      document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    }
+    const applyDir = (lang: string) => {
+      document.documentElement.dir = lang.toLowerCase().startsWith('ar') ? 'rtl' : 'ltr';
+    };
+    applyDir(i18n.resolvedLanguage || i18n.language || 'en');
+    i18n.on('languageChanged', applyDir);
+    return () => { i18n.off('languageChanged', applyDir); };
   }, [i18n]);
 
   return (

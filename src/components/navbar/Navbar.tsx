@@ -24,11 +24,19 @@ function Navbar() {
         { path: '/settings', label: t('nav.settings'), icon: Settings, priority: 'high' },
     ];
 
+    // `theme` is tri-state ('light' | 'dark' | 'system'). Resolve 'system'
+    // against the OS preference so the icon/title describe what the user is
+    // actually looking at, and so the toggle flips away from that instead of
+    // silently converting "follow the OS" into an explicit light theme.
+    const resolvedTheme: 'light' | 'dark' = config?.theme === 'system'
+        ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : (config?.theme === 'dark' ? 'dark' : 'light');
+
     // 主题切换逻辑(带 View Transition 动画)
     const toggleTheme = async (event: React.MouseEvent<HTMLButtonElement>) => {
         if (!config) return;
 
-        const newTheme = config.theme === 'light' ? 'dark' : 'light';
+        const newTheme = resolvedTheme === 'light' ? 'dark' : 'light';
 
         // Use View Transition API if supported, but skip on Linux (may cause crash)
         // and when the user asked for reduced motion.
@@ -97,7 +105,7 @@ function Navbar() {
 
                     {/* 设置按钮 - 自己处理响应式 */}
                     <NavSettings
-                        theme={(config?.theme as 'light' | 'dark') || 'light'}
+                        theme={resolvedTheme}
                         onThemeToggle={toggleTheme}
                     />
                 </div>

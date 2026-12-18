@@ -134,6 +134,9 @@
       "checking": "Checking...",
       "check_completed": "Check completed",
       "check_failed": "Check failed",
+      "install_failed": "İndirme/kurulum başarısız",
+      "install": "İndir ve kur",
+      "installing": "Kuruluyor...",
       "new_version": "New version available",
       "current": "Already up to date",
       "auto_desc": "Automatically check for updates on startup"

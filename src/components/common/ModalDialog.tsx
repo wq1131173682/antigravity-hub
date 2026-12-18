@@ -57,11 +57,16 @@ export default function ModalDialog({
     };
 
     const showCancel = type === 'confirm' && onCancel;
+    // Escape / backdrop click must never mean "confirm". On a confirm dialog it
+    // is the cancel action, and a confirm dialog that has no `onCancel` cannot
+    // be dismissed by Esc at all. success/error/info have a single
+    // dismiss-only button, so closing them through it is safe.
+    const handleClose = type === 'confirm' ? (onCancel ?? (() => {})) : onConfirm;
 
     return (
         <Dialog
             open={isOpen}
-            onClose={showCancel ? onCancel : onConfirm}
+            onClose={handleClose}
             labelledBy="modal-dialog-title"
             className="max-w-sm p-0 overflow-hidden animate-enter"
         >

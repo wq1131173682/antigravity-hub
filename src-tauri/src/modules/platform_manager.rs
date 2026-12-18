@@ -123,7 +123,12 @@ pub fn update_platform(
     if let Some(path_prefix) = path_prefix {
         platform.path_prefix = path_prefix.trim().to_string();
     }
-    platform.notes = notes;
+    // Only touch `notes` when one was sent: the UI has no notes field, so an
+    // unconditional assignment wiped the stored notes on every rename /
+    // base-URL edit.
+    if let Some(notes) = notes {
+        platform.notes = Some(notes);
+    }
     
     Ok(platform.clone())
 }
@@ -137,11 +142,10 @@ pub fn delete_platform(
         .ok_or_else(|| format!("Platform not found: {}", platform_id))?;
     config.platforms.remove(pos);
     
-    // Also delete all API keys for this platform
-    if let Ok(mut key_store) = super::keystore::load_key_store() {
-        key_store.keys.retain(|k| k.platform_id != platform_id);
-        let _ = super::keystore::save_key_store(&key_store);
-    }
+    // Also delete all API keys for this platform. Through the keystore's own
+    // locked entry point — load/modify/save from here raced with concurrent
+    // key commands.
+    let _ = super::keystore::delete_keys_for_platform(platform_id);
     
     Ok(())
 }

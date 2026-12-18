@@ -7,7 +7,7 @@ pub mod constants;
 
 use modules::logger;
 use tracing::info;
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 use tauri_plugin_updater::UpdaterExt;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -90,11 +90,13 @@ pub fn run() {
 
             let show = MenuItem::with_id(app, "show", &texts.show_window, true, None::<&str>)?;
             let sep1 = PredefinedMenuItem::separator(app)?;
-            let switch_next = MenuItem::with_id(app, "switch_next", &texts.switch_next, true, None::<&str>)?;
-            let refresh = MenuItem::with_id(app, "refresh", &texts.refresh_current, true, None::<&str>)?;
             let sep2 = PredefinedMenuItem::separator(app)?;
             let quit = MenuItem::with_id(app, "quit", &texts.quit, true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &sep1, &switch_next, &refresh, &sep2, &quit])?;
+            // "switch_next" / "refresh" used to live here. They only emitted
+            // `tray:switch_next` / `tray:refresh_quota`, and nothing in the UI
+            // ever listened for either — clicking them did nothing but print a
+            // log line. Dropped rather than left as dead menu entries.
+            let menu = Menu::with_items(app, &[&show, &sep1, &sep2, &quit])?;
 
             // Create tray icon with dedicated icon and click-to-show support
             let tray = tauri::tray::TrayIconBuilder::new()
@@ -109,14 +111,6 @@ pub fn run() {
                                 let _ = window.show();
                                 let _ = window.set_focus();
                             }
-                        }
-                        "switch_next" => {
-                            info!("Tray: switch next account requested");
-                            let _ = app.emit("tray:switch_next", ());
-                        }
-                        "refresh" => {
-                            info!("Tray: refresh quota requested");
-                            let _ = app.emit("tray:refresh_quota", ());
                         }
                         "quit" => {
                             app.exit(0);
@@ -234,6 +228,11 @@ pub fn run() {
                 }
                 tauri::RunEvent::Exit => {
                     tracing::info!("Application exiting");
+                    // Token stats and quota windows are written on a throttle
+                    // (5s / 30s): flush the pending delta so the last few
+                    // seconds of counters are not lost on exit.
+                    crate::modules::token_stats::flush();
+                    crate::modules::quota_window::flush_to_disk();
                 }
                 _ => {}
             }

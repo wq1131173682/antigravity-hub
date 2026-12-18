@@ -4,8 +4,6 @@ use std::collections::HashMap;
 /// Tray text structure
 #[derive(Debug, Clone)]
 pub struct TrayTexts {
-    pub switch_next: String,
-    pub refresh_current: String,
     pub show_window: String,
     pub quit: String,
 }
@@ -60,8 +58,6 @@ pub fn get_tray_texts(lang: &str) -> TrayTexts {
     let t = load_translations(lang);
 
     TrayTexts {
-        switch_next: t.get("switch_next").cloned().unwrap_or_else(|| "Switch to Next Key".to_string()),
-        refresh_current: t.get("refresh_current").cloned().unwrap_or_else(|| "Refresh Quota".to_string()),
         show_window: t.get("show_window").cloned().unwrap_or_else(|| "Show Main Window".to_string()),
         quit: t.get("quit").cloned().unwrap_or_else(|| "Quit Application".to_string()),
     }

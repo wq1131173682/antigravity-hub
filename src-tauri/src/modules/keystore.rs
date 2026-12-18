@@ -1,12 +1,25 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
+use once_cell::sync::Lazy;
 use uuid::Uuid;
 use crate::models::{ApiKey, KeyStatus};
 
 use super::platform_manager;
 
 const KEY_STORE_FILE: &str = "api_keys.json";
+
+/// Serialises read-modify-write cycles on `api_keys.json`.
+///
+/// Every mutating entry point does load → modify → save, and Tauri runs the
+/// commands on a thread pool: two concurrent adds (or a scheduler write racing
+/// an add) used to overwrite each other because nothing serialised them.
+static KEY_STORE_LOCK: Lazy<Mutex<()>> = Lazy::new(|| Mutex::new(()));
+
+fn lock_store() -> std::sync::MutexGuard<'static, ()> {
+    KEY_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeyStore {
@@ -41,7 +54,12 @@ pub fn save_key_store(store: &KeyStore) -> Result<(), String> {
     let path = get_keys_file_path()?;
     let content = serde_json::to_string_pretty(store)
         .map_err(|e| format!("serialize api_keys failed: {}", e))?;
-    fs::write(&path, content).map_err(|e| format!("write api_keys failed: {}", e))
+    // Write to a temp file and rename: `fs::write` truncates first, so a crash
+    // or a kill mid-write left half a JSON file that then failed to parse on
+    // every later load.
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, &content).map_err(|e| format!("write api_keys failed: {}", e))?;
+    fs::rename(&tmp, &path).map_err(|e| format!("replace api_keys failed: {}", e))
 }
 
 fn get_keys_file_path() -> Result<PathBuf, String> {
@@ -63,6 +81,7 @@ pub fn list_keys(platform_id: &str) -> Result<Vec<ApiKey>, String> {
 
 /// Add a new API key
 pub fn add_key(platform_id: String, name: String, key_value: String) -> Result<ApiKey, String> {
+    let _guard = lock_store();
     let mut store = load_key_store()?;
     let id = Uuid::new_v4().to_string();
     let mut key = ApiKey::new(id, platform_id, name, key_value);
@@ -78,11 +97,12 @@ pub fn update_key(
     name: Option<String>,
     key_value: Option<String>,
 ) -> Result<ApiKey, String> {
+    let _guard = lock_store();
     let mut store = load_key_store()?;
     let key = store.keys.iter_mut()
         .find(|k| k.id == key_id)
         .ok_or_else(|| format!("Key not found: {}", key_id))?;
-    
+
     if let Some(name) = name {
         key.name = name;
     }
@@ -97,6 +117,7 @@ pub fn update_key(
 
 /// Delete an API key
 pub fn delete_key(key_id: &str) -> Result<(), String> {
+    let _guard = lock_store();
     let mut store = load_key_store()?;
     let pos = store.keys.iter().position(|k| k.id == key_id)
         .ok_or_else(|| format!("Key not found: {}", key_id))?;
@@ -106,6 +127,7 @@ pub fn delete_key(key_id: &str) -> Result<(), String> {
 
 /// Set key status (enable/disable)
 pub fn set_key_status(key_id: &str, disabled: bool, reason: Option<String>, disabled_until: Option<i64>) -> Result<ApiKey, String> {
+    let _guard = lock_store();
     let mut store = load_key_store()?;
     let key = store.keys.iter_mut()
         .find(|k| k.id == key_id)
@@ -120,9 +142,20 @@ pub fn set_key_status(key_id: &str, disabled: bool, reason: Option<String>, disa
         key.disabled_reason = None;
         key.disabled_until = None;
     }
-    
+
     let result = key.clone();
     save_key_store(&store)?;
     Ok(result)
+}
+
+/// Delete every key belonging to a platform (called when the platform is removed).
+///
+/// Goes through the same lock as the other writers: `platform_manager` used to
+/// load/modify/save the store directly, racing with any concurrent key command.
+pub fn delete_keys_for_platform(platform_id: &str) -> Result<(), String> {
+    let _guard = lock_store();
+    let mut store = load_key_store()?;
+    store.keys.retain(|k| k.platform_id != platform_id);
+    save_key_store(&store)
 }
 

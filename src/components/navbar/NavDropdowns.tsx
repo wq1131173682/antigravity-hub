@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, MoreVertical, Sun, Moon, LogOut, Minimize2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { NavItem, Language } from './constants';
+import type { NavItem } from './constants';
 import { isTauri } from '../../utils/env';
 import { useViewStore } from '../../stores/useViewStore';
 
@@ -22,70 +22,6 @@ export function useClickOutside(
         document.addEventListener('mousedown', listener);
         return () => document.removeEventListener('mousedown', listener);
     }, [ref, handler]);
-}
-
-// 语言下拉菜单组件
-interface LanguageDropdownProps {
-    currentLanguage: string;
-    languages: Language[];
-    onLanguageChange: (langCode: string) => void;
-    className?: string;
-}
-
-export function LanguageDropdown({
-    currentLanguage,
-    languages,
-    onLanguageChange,
-    className = ''
-}: LanguageDropdownProps) {
-    const [isOpen, setIsOpen] = useState(false);
-    const menuRef = useRef<HTMLDivElement>(null);
-    const { t } = useTranslation();
-
-    useClickOutside(menuRef, () => setIsOpen(false));
-
-    const handleLanguageChange = (langCode: string) => {
-        onLanguageChange(langCode);
-        setIsOpen(false);
-    };
-
-    return (
-        <div className={`relative ${className}`} ref={menuRef}>
-            <button
-                onClick={() => setIsOpen(!isOpen)}
-                className="w-10 h-10 rounded-full bg-gray-100 dark:bg-base-200 hover:bg-gray-200 dark:hover:bg-base-100 flex items-center justify-center transition-colors"
-                title={t('settings.general.language')}
-            >
-                <span className="text-sm font-bold text-gray-700 dark:text-gray-300">
-                    {languages.find(l => l.code === currentLanguage)?.short || 'EN'}
-                </span>
-            </button>
-
-            {/* 下拉菜单 */}
-            {isOpen && (
-                <div className="absolute ltr:right-0 rtl:left-0 mt-2 w-32 bg-white dark:bg-base-200 rounded-xl shadow-lg border border-gray-100 dark:border-base-100 py-1 overflow-hidden animate-enter ltr:origin-top-right rtl:origin-top-left">
-                    {languages.map((lang) => (
-                        <button
-                            key={lang.code}
-                            onClick={() => handleLanguageChange(lang.code)}
-                            className={`w-full px-4 py-2 text-left text-sm flex items-center justify-between hover:bg-gray-50 dark:hover:bg-base-100 transition-colors ${currentLanguage === lang.code
-                                ? 'text-blue-500 font-medium bg-blue-50 dark:bg-blue-900/10'
-                                : 'text-gray-700 dark:text-gray-300'
-                                }`}
-                        >
-                            <div className="flex items-center gap-3">
-                                <span className="font-mono font-bold w-6">{lang.short}</span>
-                                <span className="text-xs opacity-70">{lang.label}</span>
-                            </div>
-                            {currentLanguage === lang.code && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                            )}
-                        </button>
-                    ))}
-                </div>
-            )}
-        </div>
-    );
 }
 
 // 导航下拉菜单组件 (< 375px)
@@ -125,6 +61,8 @@ export function NavigationDropdown({
             <button
                 onClick={() => setIsOpen(!isOpen)}
                 className="flex items-center gap-2 px-3 py-2 rounded-full bg-gray-100 dark:bg-base-200 hover:bg-gray-200 dark:hover:bg-base-100 transition-colors"
+                aria-label={currentItem.label}
+                aria-expanded={isOpen}
             >
                 <CurrentIcon className="w-4 h-4 text-gray-700 dark:text-gray-300" />
                 {/* 根据 showLabel 控制文字显示 */}
@@ -194,6 +132,8 @@ export function MoreDropdown({
                 onClick={() => setIsOpen(!isOpen)}
                 className="w-10 h-10 rounded-full bg-gray-100 dark:bg-base-200 hover:bg-gray-200 dark:hover:bg-base-100 flex items-center justify-center transition-colors"
                 title={t('nav.more', '更多')}
+                aria-label={t('nav.more', '更多')}
+                aria-expanded={isOpen}
             >
                 <MoreVertical className="w-5 h-5 text-gray-700 dark:text-gray-300" />
             </button>

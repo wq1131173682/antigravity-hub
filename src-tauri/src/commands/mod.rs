@@ -115,7 +115,9 @@ pub async fn update_model(
 /// Delete a model
 #[tauri::command]
 pub async fn delete_model(model_id: String) -> Result<(), String> {
-    let _ = modules::key_model_map::remove_model_associations(&model_id);
+    // `model_manager::delete_model` already drops the key-model associations —
+    // calling `remove_model_associations` here too re-read and re-wrote the map
+    // a second time for the same deletion.
     let _ = modules::quota_window::remove_model_trackers(&model_id);
     let deleted = modules::model_manager::delete_model(&model_id);
     modules::proxy::invalidate_models_cache();
@@ -265,13 +267,13 @@ pub async fn reset_token_stats() -> Result<(), String> {
 /// Set auto-switch enabled/disabled
 #[tauri::command]
 pub async fn set_auto_switch_cmd(enabled: bool) -> Result<(), String> {
-    modules::quota_window::set_auto_switch(enabled)
+    modules::config::set_auto_switch(enabled)
 }
 
 /// Get auto-switch status
 #[tauri::command]
 pub async fn get_auto_switch_cmd() -> Result<bool, String> {
-    modules::quota_window::get_auto_switch_enabled()
+    modules::config::get_auto_switch()
 }
 
 /// Remove all quota trackers for a key
@@ -499,13 +501,27 @@ pub async fn import_models(platform_id: String, model_names: Vec<String>) -> Res
 /// Batch delete models by id (cleans up associations and quota trackers).
 #[tauri::command]
 pub async fn delete_models(model_ids: Vec<String>) -> Result<(), String> {
+    // `?` on the first failure aborted the loop: the remaining models stayed
+    // and `invalidate_models_cache()` never ran, so the ids already deleted
+    // kept being served from /v1/models. Collect failures and finish the batch.
+    let mut failures: Vec<String> = Vec::new();
     for model_id in &model_ids {
-        let _ = modules::key_model_map::remove_model_associations(model_id);
         let _ = modules::quota_window::remove_model_trackers(model_id);
-        modules::model_manager::delete_model(model_id)?;
+        if let Err(e) = modules::model_manager::delete_model(model_id) {
+            failures.push(format!("{}: {}", model_id, e));
+        }
     }
     modules::proxy::invalidate_models_cache();
-    Ok(())
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} of {} model(s) could not be deleted: {}",
+            failures.len(),
+            model_ids.len(),
+            failures.join("; ")
+        ))
+    }
 }
 
 /// Test a model by sending a minimal chat completion request
