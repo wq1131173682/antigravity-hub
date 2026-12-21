@@ -8,6 +8,9 @@ pub struct Model {
     pub platform_id: String,
     /// Model identifier used in API requests (e.g. "gpt-4")
     pub model_name: String,
+    /// Origin-relative API root for models imported from additional paths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_path: Option<String>,
     /// Human-readable display name (e.g. "GPT-4")
     pub display_name: String,
     /// Max requests per 5-hour window
@@ -43,6 +46,7 @@ impl Model {
             id: uuid::Uuid::new_v4().to_string(),
             platform_id,
             model_name,
+            source_path: None,
             display_name,
             per_5hour: default_5hour(),
             per_day: default_day(),

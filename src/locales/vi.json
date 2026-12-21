@@ -81,6 +81,8 @@
     "batch_delete_models_warning": "Thao tác này sẽ xóa {count} mô hình đã chọn và các liên kết. Không thể hoàn tác.",
     "base_url": "URL cơ sở",
     "path_prefix": "Tiền tố đường dẫn",
+    "model_paths": "Đường dẫn API bổ sung (cùng máy chủ, mỗi dòng một đường dẫn kèm phiên bản)",
+    "upstream_usage": "Xem mức sử dụng trên nền tảng",
     "path_prefix_hint": "Ví dụ truy cập: http://localhost:PORT/{prefix}/v1/...  hoặc /v1 hợp nhất (id mô hình là {prefix}:model)",
     "path_prefix_reserved": "'{prefix}' là tiền tố dành riêng: /v1 là đầu vào hợp nhất, nền tảng do id mô hình quyết định",
     "fill_all_fields": "Vui lòng điền tất cả các trường",

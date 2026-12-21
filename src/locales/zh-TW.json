@@ -81,6 +81,8 @@
     "batch_delete_models_warning": "將刪除選中的 {count} 個模型及其關聯，此操作不可復原。",
     "base_url": "基礎位址",
     "path_prefix": "路徑前綴",
+    "model_paths": "額外 API 路徑（同網域，每行一個，含版本號）",
+    "upstream_usage": "查詢平台用量",
     "path_prefix_hint": "存取範例: http://localhost:PORT/{prefix}/v1/...  或統一入口 /v1（模型 id 寫作 {prefix}:model）",
     "path_prefix_reserved": "「{prefix}」是保留前綴：/v1 是統一入口（平台由模型 id 決定），請換一個",
     "fill_all_fields": "請填寫所有欄位",

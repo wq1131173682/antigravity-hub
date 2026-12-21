@@ -81,6 +81,8 @@
     "batch_delete_models_warning": "This will delete {count} selected models and their associations. This cannot be undone.",
     "base_url": "Base URL",
     "path_prefix": "Path Prefix",
+    "model_paths": "Additional API paths (same host, one per line, include version)",
+    "upstream_usage": "Check provider usage",
     "path_prefix_hint": "Access example: http://localhost:PORT/{prefix}/v1/...  or the unified /v1 (model id is {prefix}:model)",
     "path_prefix_reserved": "'{prefix}' is reserved: /v1 is the unified entry (the platform comes from the model id), pick another",
     "fill_all_fields": "Please fill in all fields",

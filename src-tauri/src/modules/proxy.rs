@@ -759,6 +759,7 @@ pub struct UpstreamModelInfo {
     pub max_output_tokens: Option<u64>,
     /// Whether a local model with this name already exists for the platform.
     pub already_imported: bool,
+    pub source_path: Option<String>,
 }
 
 /// Result of a selective model import.
@@ -769,11 +770,26 @@ pub struct ImportModelsResult {
     pub message: String,
 }
 
-/// Fetch the upstream model list (`/v1/models` or `/models`) for a platform.
-/// Returns (model_name, display_name, max_input_tokens) tuples —nothing is
-/// written to local storage. Shared by the full-sync and selective-import
-/// flows. Handles Gemini's `/v1beta/openai` root via deduplicate_url_path.
-async fn fetch_upstream_model_list(platform_id: &str) -> Result<Vec<(String, String, Option<u64>, Option<u64>)>, String> {
+fn origin_path(base: &str, path: &str) -> Result<String, String> {
+    let mut url = url::Url::parse(base).map_err(|e| e.to_string())?;
+    url.set_path(path);
+    url.set_query(None);
+    url.set_fragment(None);
+    Ok(url.to_string())
+}
+
+pub async fn get_upstream_usage(platform_id: &str, key_id: &str) -> Result<serde_json::Value, String> {
+    let cfg = crate::modules::config::load_app_config()?;
+    let platform = cfg.platforms.iter().find(|p| p.id == platform_id).ok_or("Platform not found")?;
+    let key = crate::modules::keystore::list_keys(platform_id)?.into_iter()
+        .find(|k| k.id == key_id && k.is_active()).ok_or("No active key")?;
+    let root = origin_path(&platform.base_url, "/usage")?;
+    let mut urls = vec![root, deduplicate_url_path(&platform.base_url, "/usage")];
+    urls.dedup();
+    fetch_json(urls, &key.key_value, false).await
+}
+
+async fn fetch_upstream_model_list(platform_id: &str) -> Result<Vec<UpstreamModelInfo>, String> {
     use crate::modules::config;
     use crate::modules::keystore;
 
@@ -793,25 +809,55 @@ async fn fetch_upstream_model_list(platform_id: &str) -> Result<Vec<(String, Str
             platform.name
         ))?;
 
-    let base_url = platform.base_url.trim_end_matches('/').to_string();
+    discover_models(platform, &active_key).await
+}
 
-    // Try multiple URL patterns —some providers use /v1/models, others /models.
-    // Use deduplicate_url_path to handle base URLs that already include /v1
-    // (or Gemini's /v1beta/openai root, where the /v1 is stripped).
-    let url_candidates = vec![
-        deduplicate_url_path(&base_url, "/v1/models"),
-        deduplicate_url_path(&base_url, "/models"),
+async fn discover_models(platform: &crate::models::Platform, key: &str) -> Result<Vec<UpstreamModelInfo>, String> {
+    use futures::StreamExt;
+    let mut defaults = vec![
+        deduplicate_url_path(&platform.base_url, "/v1/models"),
+        deduplicate_url_path(&platform.base_url, "/models"),
     ];
+    defaults.dedup();
+    let mut sources = vec![(None, defaults)];
+    for path in &platform.model_paths {
+        let url = origin_path(&platform.base_url, &format!("{path}/models"))?;
+        if url != sources[0].1[0] {
+            sources.push((Some(path.clone()), vec![url]));
+        }
+    }
+    // Buffered preserves configuration order even when a later root responds first.
+    let mut requests = futures::stream::iter(sources.into_iter().map(|(path, urls)| async move {
+        (path, fetch_json(urls, key, true).await)
+    })).buffered(4);
+    let mut seen = std::collections::HashSet::new();
+    let mut models = Vec::new();
+    let mut errors = Vec::new();
+    while let Some((path, response)) = requests.next().await {
+        match response {
+            Ok(body) => {
+                for model in parse_models(&body, path) {
+                    if seen.insert(model.model_name.clone()) {
+                        models.push(model);
+                    }
+                }
+            }
+            Err(e) => {
+                warn!("Model discovery failed: {}", e);
+                errors.push(e);
+            }
+        }
+    }
+    if models.is_empty() && !errors.is_empty() {
+        return Err(errors.join("\n"));
+    }
+    Ok(models)
+}
 
+async fn fetch_json(url_candidates: Vec<String>, active_key: &str, expect_models: bool) -> Result<serde_json::Value, String> {
     let client = PROXY_CLIENT.read().unwrap_or_else(|e| e.into_inner()).clone();
-    // Accumulates the most recent failure reason; read only when all candidate
-    // URLs have failed (each iteration writes it before any later read).
-    #[allow(unused_assignments)]
-    let mut last_error = String::new();
-    let mut body: Option<serde_json::Value> = None;
-
+    let mut errors = Vec::new();
     for url in &url_candidates {
-        info!("Trying to fetch models from: {}", url);
         match client.get(url)
             .header("Authorization", format!("Bearer {}", active_key))
             .header("Content-Type", "application/json")
@@ -819,46 +865,24 @@ async fn fetch_upstream_model_list(platform_id: &str) -> Result<Vec<(String, Str
             .send()
             .await
         {
-            Ok(resp) => {
-                if resp.status().is_success() {
-                    match resp.json::<serde_json::Value>().await {
-                        Ok(json) => {
-                            body = Some(json);
-                            break;
-                        }
-                        Err(e) => {
-                            last_error = format!("{} returned valid HTTP but failed to parse JSON: {}", url, e);
-                        }
-                    }
-                } else {
-                    last_error = format!("{} returned HTTP {}", url, resp.status());
-                }
-            }
-            Err(e) => {
-                last_error = format!("{} connection failed: {}", url, e);
-            }
+            Ok(resp) if resp.status().is_success() => match resp.json::<serde_json::Value>().await {
+                Ok(json) if !expect_models || model_array(&json).is_some() => return Ok(json),
+                Ok(_) => errors.push(format!("{url}: expected a model list")),
+                Err(e) => errors.push(format!("{url}: {e}")),
+            },
+            Ok(resp) => errors.push(format!("{url}: HTTP {}", resp.status())),
+            Err(e) => errors.push(format!("{url}: {e}")),
         }
     }
+    Err(errors.join("\n"))
+}
 
-    let body = body.ok_or_else(|| {
-        format!(
-            "Failed to fetch models from upstream. Tried:\n  {}\nAll attempts failed. Last error: {}",
-            url_candidates.join("\n  "),
-            last_error
-        )
-    })?;
+fn model_array(body: &serde_json::Value) -> Option<&Vec<serde_json::Value>> {
+    body.get("data").and_then(|d| d.as_array()).or_else(|| body.as_array())
+}
 
-    // Parse the model list from the upstream response —support multiple formats
-    let upstream_models = body.get("data")
-        .and_then(|d| d.as_array())
-        .or_else(|| body.as_array())
-        .ok_or_else(|| {
-            format!(
-                "Upstream response format not recognized. Expected {{\"data\": [...]}} or an array.\nFirst 200 chars: {}",
-                &serde_json::to_string(&body).unwrap_or_default().chars().take(200).collect::<String>()
-            )
-        })?;
-
+fn parse_models(body: &serde_json::Value, source_path: Option<String>) -> Vec<UpstreamModelInfo> {
+    let Some(upstream_models) = model_array(body) else { return Vec::new() };
     let mut result = Vec::new();
     for upstream_model in upstream_models {
         let model_id = upstream_model.get("id")
@@ -891,39 +915,35 @@ async fn fetch_upstream_model_list(platform_id: &str) -> Result<Vec<(String, Str
             .or_else(|| upstream_model.get("max_output_length"))
             .and_then(|v| v.as_u64());
 
-        result.push((
-            model_id.to_string(),
+        result.push(UpstreamModelInfo {
+            model_name: model_id.to_owned(),
             display_name,
             max_input_tokens,
             max_output_tokens,
-        ));
+            already_imported: false,
+            source_path: source_path.clone(),
+        });
     }
-    Ok(result)
+    result
 }
 
 /// List models available on the upstream WITHOUT importing them.
 /// Each entry is marked `already_imported` when a local model with the same
-/// name exists, so the UI can pre-check / gray out existing models.
+/// name and source exists, so the UI can pre-check / gray out existing models.
 pub async fn list_upstream_models(platform_id: &str) -> Result<Vec<UpstreamModelInfo>, String> {
     let upstream = fetch_upstream_model_list(platform_id).await?;
     let local_models = crate::modules::model_manager::list_models(platform_id)?;
-    let mut result = Vec::with_capacity(upstream.len());
-    for (model_name, display_name, ctx, out) in upstream {
-        let already_imported = local_models.iter().any(|m| m.model_name == model_name);
-        result.push(UpstreamModelInfo {
-            model_name,
-            display_name,
-            max_input_tokens: ctx,
-            max_output_tokens: out,
-            already_imported,
+    let mut result = upstream;
+    for model in &mut result {
+        model.already_imported = local_models.iter().any(|m| {
+            m.model_name == model.model_name && m.source_path == model.source_path
         });
     }
     Ok(result)
 }
 
 /// Import ONLY the selected model names from the upstream list.
-/// Models already present locally are skipped (their context size is not
-/// clobbered); new models are created with the default quota limits.
+/// Reimporting a moved model changes only its source, preserving quotas and associations.
 pub async fn import_models(platform_id: &str, model_names: Vec<String>) -> Result<ImportModelsResult, String> {
     use crate::modules::model_manager;
 
@@ -934,32 +954,43 @@ pub async fn import_models(platform_id: &str, model_names: Vec<String>) -> Resul
     let mut skipped = Vec::new();
 
     for model_name in &model_names {
-        let (display_name, max_input_tokens, max_output_tokens) = upstream
-            .iter()
-            .find(|(name, _, _, _)| name == model_name)
-            .map(|(_, dn, ctx, out)| (dn.clone(), *ctx, *out))
-            .unwrap_or_else(|| (model_name.clone(), None, None));
-
-        if local_models.iter().any(|m| &m.model_name == model_name) {
+        let Some(model) = upstream.iter().find(|m| &m.model_name == model_name) else {
+            skipped.push(model_name.clone());
+            continue;
+        };
+        if imported.contains(model_name) {
             skipped.push(model_name.clone());
             continue;
         }
 
+        if let Some(local) = local_models.iter().find(|m| &m.model_name == model_name) {
+            if local.source_path == model.source_path {
+                skipped.push(model_name.clone());
+            } else {
+                model_manager::update_model(
+                    &local.id, None, None, None, None, None, None, None,
+                    Some(model.source_path.clone()),
+                )?;
+                imported.push(model_name.clone());
+            }
+            continue;
+        }
         model_manager::add_model(
             platform_id.to_string(),
             model_name.clone(),
-            display_name,
+            model.display_name.clone(),
             Some(10000),  // per_5hour: default
             Some(50000),  // per_day: default
             Some(100000), // per_month: default
-            max_input_tokens,
-            max_output_tokens,
+            model.max_input_tokens,
+            model.max_output_tokens,
+            model.source_path.clone(),
         )?;
         imported.push(model_name.clone());
     }
 
     let message = if imported.is_empty() {
-        format!("No new models imported ({} skipped: already exist)", skipped.len())
+        format!("No new models imported ({} skipped: existing or unavailable)", skipped.len())
     } else {
         format!("Imported {} model(s): {}", imported.len(), imported.join(", "))
     };
@@ -985,7 +1016,7 @@ pub async fn refresh_models_from_upstream(platform_id: &str) -> Result<RefreshMo
     let local_models = model_manager::list_models(platform_id)?;
     let total_local_before = local_models.len();
 
-    for (model_id, display_name, max_input_tokens, max_output_tokens) in upstream {
+    for UpstreamModelInfo { model_name: model_id, display_name, max_input_tokens, max_output_tokens, source_path, .. } in upstream {
         // Find matching local model by model_name
         if let Some(local) = local_models.iter().find(|m| m.model_name == model_id) {
             let mut needs_update = false;
@@ -1002,12 +1033,16 @@ pub async fn refresh_models_from_upstream(platform_id: &str) -> Result<RefreshMo
                     needs_update = true;
                 }
             }
+            if source_path != local.source_path {
+                needs_update = true;
+                updated.push(format!("{}:source", local.model_name));
+            }
             if needs_update {
                 let new_input = updates.iter().find(|(f, _)| f == &"max_input_tokens").map(|(_, v)| Some(*v));
                 let new_output = updates.iter().find(|(f, _)| f == &"max_output_tokens").map(|(_, v)| Some(*v));
                 model_manager::update_model(
                     &local.id, None, None, None, None, None,
-                    new_input, new_output,
+                    new_input, new_output, Some(source_path),
                 )?;
                 for (field, val) in &updates {
                     updated.push(format!("{}:{}={}", local.model_name, field, val));
@@ -1016,7 +1051,7 @@ pub async fn refresh_models_from_upstream(platform_id: &str) -> Result<RefreshMo
             }
         } else {
             // Auto-create new model from upstream with reasonable defaults
-            let _ = model_manager::add_model(
+            model_manager::add_model(
                 platform_id.to_string(),
                 model_id.clone(),
                 display_name,
@@ -1025,7 +1060,8 @@ pub async fn refresh_models_from_upstream(platform_id: &str) -> Result<RefreshMo
                 Some(100000), // per_month: default
                 max_input_tokens,
                 max_output_tokens,
-            );
+                source_path,
+            )?;
             created.push(model_id.clone());
             info!("Auto-created model '{}' from upstream (context: {:?})", model_id, max_input_tokens);
         }
@@ -1088,10 +1124,8 @@ pub async fn test_model(
             platform.name
         ))?;
 
-    let base_url = platform.base_url.trim_end_matches('/').to_string();
-    // Use deduplicate_url_path to handle base URLs that already include /v1
-    // (e.g., "https://token.sensenova.cn/v1" —"/v1/chat/completions" —"https://token.sensenova.cn/v1/chat/completions")
-    let url = deduplicate_url_path(&base_url, "/v1/chat/completions");
+    let model = resolve_model(platform_id, Some(model_name));
+    let url = model_url(platform, model.as_ref(), "/v1/chat/completions")?;
 
     let request_body = serde_json::json!({
         "model": model_name,
@@ -1226,6 +1260,24 @@ async fn proxy_handler(
     };
     let routing = RoutingTable::new(&app_config);
 
+    if path.trim_end_matches('/') == "usage" && method == axum::http::Method::GET {
+        use axum::response::IntoResponse;
+        let filter = url::form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes())
+            .find(|(key, _)| key == "platform").map(|(_, value)| value);
+        let mut stats = crate::modules::token_stats::get_platform_summary();
+        let data: Vec<_> = app_config.platforms.iter()
+            .filter(|p| filter.as_ref().is_none_or(|prefix| prefix == &p.path_prefix))
+            .map(|p| serde_json::json!({
+                "platform": p.path_prefix,
+                "name": p.name,
+                "usage": stats.remove(&p.id).unwrap_or_default(),
+            })).collect();
+        if filter.is_some() && data.is_empty() {
+            return error_response(404, "Unknown platform".to_owned());
+        }
+        return axum::Json(serde_json::json!({"data": data})).into_response();
+    }
+
     // Look up the platform by path_prefix.
     //
     // `None` no longer means "misrouted" unconditionally: when the first
@@ -1322,12 +1374,11 @@ async fn proxy_handler(
                 platform_prefix: first_seg.clone(),
                 platform_id: platform.id.clone(),
                 platform_name: platform.name.clone(),
-                base_url: platform.base_url.clone(),
+                platform,
                 auto_switch: app_config.auto_switch,
                 target_path: remaining_path,
                 upstream_model,
                 strip_namespace,
-                base_url_overrides: platform.base_url_overrides.clone(),
             }
         }
         None => match routing.resolve_unified(model_ref.as_deref().unwrap_or(""), path) {
@@ -1344,12 +1395,11 @@ async fn proxy_handler(
     // forwarded as-is; whether an upstream supports them is the upstream's
     // business.
 
-    // Check for path-specific base URL overrides (e.g., /agnesapi at the API
-    // root, not under /v1)
-    let effective_base_url = resolve_base_url(&route.base_url_overrides, &route.target_path, &route.base_url);
-
-    // Build the target URL with dedup for version-like path segments (e.g., /v1)
-    let mut target_url_str = deduplicate_url_path(&effective_base_url, &route.target_path);
+    let model = resolve_model(&route.platform_id, route.upstream_model.as_deref());
+    let mut target_url_str = match model_url(route.platform, model.as_ref(), &route.target_path) {
+        Ok(url) => url,
+        Err(e) => return error_response(400, e),
+    };
     // Preserve query parameters from the original request (e.g., ?video_id=xxx)
     if let Some(query) = uri.query() {
         if !query.is_empty() {
@@ -1396,6 +1446,7 @@ async fn proxy_handler(
         &route.platform_name,
         route.auto_switch,
         route.upstream_model.clone(),
+        model.map(|m| m.id),
         wants_early_flush,
     )
     .await;
@@ -1421,14 +1472,14 @@ async fn proxy_handler(
 }
 
 /// Resolved routing target for one incoming proxy request.
-struct Route {
+struct Route<'a> {
     /// Platform path prefix — also the namespace used in `/v1/models` ids.
     platform_prefix: String,
     platform_id: String,
     /// Platform display name, carried along for the key-switch event so the
     /// retry loop never re-reads gui_config.json just to learn it.
     platform_name: String,
-    base_url: String,
+    platform: &'a crate::models::Platform,
     auto_switch: bool,
     /// Path forwarded upstream, e.g. "/v1/chat/completions".
     target_path: String,
@@ -1437,9 +1488,6 @@ struct Route {
     /// Whether `upstream_model` came from a namespaced id and the body's
     /// `model` field therefore has to be rewritten before forwarding.
     strip_namespace: bool,
-    /// The platform's path-specific base URL overrides, carried along so the
-    /// request never has to re-read the config to resolve them.
-    base_url_overrides: Vec<crate::models::platform::PathOverride>,
 }
 
 /// An immutable snapshot of the platform list for one request.
@@ -1482,7 +1530,7 @@ impl<'a> RoutingTable<'a> {
     ///   - `<path_prefix>:<model>` → that platform, namespace stripped;
     ///   - `<model>` alone → the single platform that defines it (ambiguous
     ///     names are rejected with the candidate list rather than guessed).
-    fn resolve_unified(&self, requested_model: &str, full_path: &str) -> Result<Route, (u16, String)> {
+    fn resolve_unified(&self, requested_model: &str, full_path: &str) -> Result<Route<'a>, (u16, String)> {
         let model = requested_model.trim();
         if model.is_empty() {
             return Err((
@@ -1557,12 +1605,11 @@ impl<'a> RoutingTable<'a> {
             platform_prefix: prefix,
             platform_id: platform.id.clone(),
             platform_name: platform.name.clone(),
-            base_url: platform.base_url.clone(),
+            platform,
             auto_switch: self.config.auto_switch,
             target_path: format!("/{}", full_path),
             upstream_model: Some(bare),
             strip_namespace: namespaced,
-            base_url_overrides: platform.base_url_overrides.clone(),
         })
     }
 }
@@ -1765,7 +1812,7 @@ fn deduplicate_url_path(base_url: &str, target_path: &str) -> String {
 ///   1. If a key_model_map entry exists for the given `model_id`, use it.
 ///   2. Otherwise, fall back to every active key on the platform (sorted by sort_order).
 ///
-/// `model_id` is the already-resolved internal id (see `resolve_model_id`) so
+/// `model_id` is the already-resolved internal id (see `resolve_model`) so
 /// this function never touches disk itself. Note that `key_model_map` returns
 /// ALL associated key IDs regardless of keystore status, so the mapped ids are
 /// intersected with the active set to exclude manually-disabled keys.
@@ -1788,20 +1835,27 @@ fn get_candidate_keys(platform_id: &str, model_id: Option<&str>) -> Vec<String> 
     }
 }
 
-/// Resolve a model NAME to its internal model id for a platform.
-///
-/// This reads `models.json` from disk, so callers on the hot request path must
-/// resolve it ONCE and pass the result down rather than calling this per
-/// helper — `forward_with_retry` previously performed the same lookup
-/// independently here and in `get_candidate_keys`, doubling the file I/O for
-/// every proxied request.
-fn resolve_model_id(platform_id: &str, model_name: Option<&str>) -> Option<String> {
+fn resolve_model(platform_id: &str, model_name: Option<&str>) -> Option<crate::models::Model> {
     let name = model_name?;
     crate::modules::model_manager::list_models(platform_id)
-        .ok()?
-        .into_iter()
-        .find(|m| m.model_name == name)
-        .map(|m| m.id)
+        .ok()?.into_iter().find(|m| m.model_name == name)
+}
+
+fn model_url(
+    platform: &crate::models::Platform,
+    model: Option<&crate::models::Model>,
+    path: &str,
+) -> Result<String, String> {
+    let base = resolve_base_url(&platform.base_url_overrides, path, &platform.base_url);
+    if let Some(root) = model.and_then(|m| m.source_path.as_ref()) {
+        if base == platform.base_url && path.starts_with("/v1/") {
+            if !platform.model_paths.contains(root) {
+                return Err(format!("Model path {root} was removed. Refresh the platform models."));
+            }
+            return origin_path(&base, &format!("{root}/{}", &path[4..]));
+        }
+    }
+    Ok(deduplicate_url_path(&base, path))
 }
 
 fn get_keys_to_try(candidates: &[String], model_id: Option<&str>) -> Vec<String> {
@@ -1914,6 +1968,7 @@ async fn forward_with_retry(
     platform_name: &str,
     auto_switch: bool,
     model_name: Option<String>,
+    model_id: Option<String>,
     // When true, a 2xx streaming response is committed with an immediate
     // `: connected` SSE comment (sensenova / WorkBuddy early-flush path).
     // Key rotation on 429/5xx happens *before* committing, so a throttled key
@@ -1958,10 +2013,6 @@ async fn forward_with_retry(
     // before moving to the next —this avoids "blitzing" every key in rapid
     // succession, which is exactly what triggers account-level rate limits.
     let mut current_key_errors: u32 = 0;
-
-    // Resolve model_id from model_name (done once and reused by both the
-    // candidate-key lookup and the quota tracking below).
-    let model_id: Option<String> = resolve_model_id(platform_id, model_name.as_deref());
 
     let model_identifier = model_name.clone().unwrap_or_else(|| "unknown".to_string());
 
@@ -3219,7 +3270,17 @@ mod tests {
             }
             let app = axum::Router::new()
                 .route("/v1/chat/completions", axum::routing::post(handle))
-                .route("/v1/models", axum::routing::get(handle));
+                .route("/v1/models", axum::routing::get(|| async {
+                    axum::Json(serde_json::json!({"data": [{"id": "shared-model"}]}))
+                }))
+                .route("/extra/v2/models", axum::routing::get(|| async {
+                    axum::Json(serde_json::json!([{"id": "shared-model"}, {"id": "extra-model"}]))
+                }))
+                .route("/extra/v2/chat/completions", axum::routing::post(handle))
+                .route("/usage", axum::routing::get(|headers: axum::http::HeaderMap| async move {
+                    assert_eq!(headers["authorization"], "Bearer sk-glm");
+                    axum::Json(serde_json::json!({"remaining": 42}))
+                }));
             let _ = axum::serve(listener, app).await;
         });
         tokio::time::sleep(std::time::Duration::from_millis(150)).await;
@@ -3370,6 +3431,53 @@ mod tests {
         let text = String::from_utf8_lossy(&bytes).to_string();
         let json = serde_json::from_str(&text).unwrap_or(serde_json::json!(null));
         (status, json, cache)
+    }
+
+    #[tokio::test]
+    async fn multiple_model_paths_import_and_forward() {
+        let _guard = unified_routing_lock().lock().await;
+        let (_tmp, _) = setup_unified_test_env("paths").await;
+        let mut cfg = crate::modules::config::load_app_config().unwrap();
+        cfg.platforms[1].model_paths = vec!["/missing".into(), "/extra/v2".into()];
+        crate::modules::config::save_app_config(&cfg).unwrap();
+        let existing = crate::modules::model_manager::add_model(
+            "p-glm".into(), "extra-model".into(), "Extra".into(),
+            None, Some(123), None, None, None, None,
+        ).unwrap();
+        let models = list_upstream_models("p-glm").await.unwrap();
+        assert_eq!(models.len(), 2);
+        assert!(models[0].source_path.is_none());
+        assert_eq!(models[1].source_path.as_deref(), Some("/extra/v2"));
+        assert!(!models[1].already_imported);
+        import_models("p-glm", vec!["extra-model".into()]).await.unwrap();
+        let moved = resolve_model("p-glm", Some("extra-model")).unwrap();
+        assert_eq!(existing.id, moved.id);
+        assert_eq!(moved.per_day, 123);
+        for path in ["/v1/chat/completions", "/glm/v1/chat/completions"] {
+            let (status, body) = post_json(path, serde_json::json!({"model":"glm:extra-model"})).await;
+            assert_eq!(status, 200, "{body}");
+            let echo: serde_json::Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(echo["path"], "/extra/v2/chat/completions");
+            assert_eq!(echo["model"], "extra-model");
+        }
+    }
+
+    #[tokio::test]
+    async fn usage_local_and_upstream() {
+        let _guard = unified_routing_lock().lock().await;
+        let (_tmp, _) = setup_unified_test_env("usage").await;
+        let (status, body, _) = get_models("/usage").await;
+        assert_eq!(status, 200);
+        assert_eq!(body["data"].as_array().unwrap().len(), 2);
+        assert!(!body.to_string().contains("sk-glm"));
+        let (_, body, _) = get_models("/usage?platform=glm").await;
+        assert_eq!(body["data"].as_array().unwrap().len(), 1);
+        assert_eq!(body["data"][0]["platform"], "glm");
+        assert!(body["data"][0]["usage"]["total_tokens"].is_number());
+        assert_eq!(get_models("/usage?platform=bad").await.0, 404);
+        assert!(get_upstream_usage("p-glm", "k-sn").await.is_err());
+        let upstream = get_upstream_usage("p-glm", "k-glm").await.unwrap();
+        assert_eq!(upstream["remaining"], 42);
     }
 
     /// The unified `/v1/chat/completions` route must work with a namespaced
@@ -3575,6 +3683,7 @@ mod tests {
             "p-glm".to_string(),
             "brand-new-model".to_string(),
             "Brand New".to_string(),
+            None,
             None,
             None,
             None,

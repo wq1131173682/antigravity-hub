@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePlatformStore } from '../stores/usePlatformStore';
 import type { Model, Platform } from '../types/platform';
-import type { TestModelResult, UpstreamModelInfo } from '../services/platformService';
+import { getUpstreamUsage, type TestModelResult, type UpstreamModelInfo } from '../services/platformService';
 import { showToast } from '../components/common/ToastContainer';
 import Dialog from '../components/common/Dialog';
 import { QuotaBar } from '../components/common/QuotaBar';
@@ -632,6 +632,7 @@ function Accounts() {
                             <Layers className="w-4 h-4 text-blue-500 shrink-0" />
                             <span className="font-medium text-sm text-gray-900 dark:text-base-content">{model.display_name || model.model_name}</span>
                             <span className="text-xs text-gray-500 font-mono">{model.model_name}</span>
+                            {model.source_path && <code className="text-xs text-gray-500">{model.source_path}</code>}
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <TestModelButton
@@ -767,6 +768,7 @@ function Accounts() {
                               </button>
                             </div>
                           </div>
+                          <UpstreamUsage platformId={k.platform_id} keyId={k.id} />
                           {/* Key value */}
                           <div className="mt-2">
                             <div className="font-mono text-xs bg-gray-50 dark:bg-base-300 px-2 py-1.5 rounded text-gray-700 dark:text-gray-300 break-all">
@@ -854,12 +856,57 @@ const isReservedPrefix = (prefix: string) =>
 // ---------------------------------------------------------------------------
 // Dialog: Edit Platform (modify name / base_url / path_prefix)
 // ---------------------------------------------------------------------------
+function ModelPathsField({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <label className="block text-xs text-gray-500 dark:text-gray-400">
+      {t('accounts.model_paths')}
+      <textarea
+        className="block w-full mt-1 px-3 py-2 text-sm rounded-lg border border-gray-200 dark:border-base-300 bg-white dark:bg-base-200 text-gray-900 dark:text-base-content font-mono"
+        rows={2}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        placeholder={'/team-a/v1\n/team-b/v1'}
+      />
+    </label>
+  );
+}
+
+function UpstreamUsage({ platformId, keyId }: { platformId: string; keyId: string }) {
+  const { t } = useTranslation();
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState('');
+  const query = async () => {
+    setLoading(true);
+    setResult('');
+    try {
+      setResult(JSON.stringify(await getUpstreamUsage(platformId, keyId), null, 2));
+    } catch (e) {
+      showToast(`${t('common.error')}: ${e}`, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <div className="mt-2 text-xs">
+      <button className="text-blue-500 disabled:opacity-50" disabled={loading} onClick={query}>
+        {t('accounts.upstream_usage')} {loading ? '…' : '/usage'}
+      </button>
+      {result && <>
+        <button className="ml-3 text-gray-500" onClick={() => setResult('')}>{t('common.hide')}</button>
+        <pre className="mt-2 max-h-52 overflow-auto rounded bg-base-200 p-2 select-text">{result}</pre>
+      </>}
+    </div>
+  );
+}
+
 function EditPlatformDialog({ open, onClose, platform }: { open: boolean; onClose: () => void; platform: Platform | null }) {
   const { t } = useTranslation();
   const { updatePlatform } = usePlatformStore();
   const [name, setName] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [pathPrefix, setPathPrefix] = useState('');
+  const [modelPaths, setModelPaths] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -867,6 +914,7 @@ function EditPlatformDialog({ open, onClose, platform }: { open: boolean; onClos
       setName(platform.name);
       setBaseUrl(platform.base_url);
       setPathPrefix(platform.path_prefix);
+      setModelPaths(platform.model_paths?.join('\n') ?? '');
     }
   }, [open, platform]);
 
@@ -882,7 +930,7 @@ function EditPlatformDialog({ open, onClose, platform }: { open: boolean; onClos
     }
     setSaving(true);
     try {
-      await updatePlatform(platform.id, name.trim(), baseUrl.trim(), pathPrefix.trim());
+      await updatePlatform(platform.id, name.trim(), baseUrl.trim(), pathPrefix.trim(), modelPaths.split('\n').map(p => p.trim()).filter(Boolean));
       showToast(t('common.success'), 'success');
       onClose();
     } catch (e) {
@@ -906,6 +954,7 @@ function EditPlatformDialog({ open, onClose, platform }: { open: boolean; onClos
             <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('accounts.base_url')}</label>
             <input className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none font-mono" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} placeholder="https://generativelanguage.googleapis.com/v1beta/openai" />
           </div>
+          <ModelPathsField value={modelPaths} onChange={setModelPaths} />
           <div>
             <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('accounts.path_prefix')}</label>
             <input className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none" value={pathPrefix} onChange={e => setPathPrefix(sanitizePathPrefix(e.target.value))} placeholder="gemini" />
@@ -1054,6 +1103,7 @@ function ImportModelsDialog({ open, onClose, platformId }: { open: boolean; onCl
                       selected.has(m.model_name) ? <CheckSquare className="w-4 h-4 text-blue-500 shrink-0" /> : <Square className="w-4 h-4 text-gray-300 shrink-0" />
                     )}
                     <span className="text-sm text-gray-700 dark:text-gray-300 font-mono truncate">{m.model_name}</span>
+                    {m.source_path && <code className="text-xs text-gray-500">{m.source_path}</code>}
                   </div>
                   {m.already_imported && (
                     <span className="px-1.5 py-0.5 text-[11px] bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 rounded font-medium shrink-0">
@@ -1088,9 +1138,10 @@ function AddPlatformDialog({ open, onClose }: { open: boolean; onClose: () => vo
   const [name, setName] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [pathPrefix, setPathPrefix] = useState('');
+  const [modelPaths, setModelPaths] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { if (open) { setName(''); setBaseUrl(''); setPathPrefix(''); } }, [open]);
+  useEffect(() => { if (open) { setName(''); setBaseUrl(''); setPathPrefix(''); setModelPaths(''); } }, [open]);
 
   const handleSave = async () => {
     if (!name.trim() || !baseUrl.trim() || !pathPrefix.trim()) {
@@ -1103,7 +1154,7 @@ function AddPlatformDialog({ open, onClose }: { open: boolean; onClose: () => vo
     }
     setSaving(true);
     try {
-      await addPlatform(name.trim(), baseUrl.trim(), pathPrefix.trim());
+      await addPlatform(name.trim(), baseUrl.trim(), pathPrefix.trim(), modelPaths.split('\n').map(p => p.trim()).filter(Boolean));
       showToast(t('common.success'), 'success');
       onClose();
     } catch (e) {
@@ -1127,6 +1178,7 @@ function AddPlatformDialog({ open, onClose }: { open: boolean; onClose: () => vo
             <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('accounts.base_url')}</label>
             <input className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} placeholder="https://api.openai.com" />
           </div>
+          <ModelPathsField value={modelPaths} onChange={setModelPaths} />
           <div>
             <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('accounts.path_prefix')}</label>
             <input className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none" value={pathPrefix} onChange={e => setPathPrefix(sanitizePathPrefix(e.target.value))} placeholder="openai" />

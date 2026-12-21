@@ -139,6 +139,7 @@ pub fn run() {
             // Platform management
             commands::list_platforms,
             commands::add_platform,
+            commands::get_upstream_usage,
             commands::update_platform,
             commands::delete_platform,
             // Model management

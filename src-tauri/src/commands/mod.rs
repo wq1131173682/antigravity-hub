@@ -14,9 +14,9 @@ pub async fn list_platforms() -> Result<Vec<Platform>, String> {
 
 /// Add a new platform
 #[tauri::command]
-pub async fn add_platform(name: String, base_url: String, path_prefix: String, notes: Option<String>) -> Result<Platform, String> {
+pub async fn add_platform(name: String, base_url: String, path_prefix: String, notes: Option<String>, model_paths: Option<Vec<String>>) -> Result<Platform, String> {
     let mut config = modules::config::load_app_config()?;
-    let platform = modules::platform_manager::add_platform(&mut config, name, base_url, path_prefix, notes)?;
+    let platform = modules::platform_manager::add_platform(&mut config, name, base_url, path_prefix, notes, model_paths)?;
     modules::config::save_app_config(&config)?;
     modules::proxy::invalidate_models_cache();
     Ok(platform)
@@ -30,12 +30,18 @@ pub async fn update_platform(
     base_url: Option<String>,
     path_prefix: Option<String>,
     notes: Option<String>,
+    model_paths: Option<Vec<String>>,
 ) -> Result<Platform, String> {
     let mut config = modules::config::load_app_config()?;
-    let platform = modules::platform_manager::update_platform(&mut config, &platform_id, name, base_url, path_prefix, notes)?;
+    let platform = modules::platform_manager::update_platform(&mut config, &platform_id, name, base_url, path_prefix, notes, model_paths)?;
     modules::config::save_app_config(&config)?;
     modules::proxy::invalidate_models_cache();
     Ok(platform)
+}
+
+#[tauri::command]
+pub async fn get_upstream_usage(platform_id: String, key_id: String) -> Result<serde_json::Value, String> {
+    modules::proxy::get_upstream_usage(&platform_id, &key_id).await
 }
 
 /// Delete a platform and its keys, models, associations
@@ -77,7 +83,7 @@ pub async fn add_model(
     max_input_tokens: Option<u64>,
     max_output_tokens: Option<u64>,
 ) -> Result<Model, String> {
-    let model = modules::model_manager::add_model(platform_id, model_name, display_name, per_5hour, per_day, per_month, max_input_tokens, max_output_tokens)?;
+    let model = modules::model_manager::add_model(platform_id, model_name, display_name, per_5hour, per_day, per_month, max_input_tokens, max_output_tokens, None)?;
     modules::proxy::invalidate_models_cache();
     Ok(model)
 }
@@ -95,7 +101,7 @@ pub async fn update_model(
     max_input_tokens: Option<Option<u64>>,
     max_output_tokens: Option<Option<u64>>,
 ) -> Result<Model, String> {
-    let model = modules::model_manager::update_model(&model_id, model_name, display_name, per_5hour, per_day, per_month, max_input_tokens, max_output_tokens)?;
+    let model = modules::model_manager::update_model(&model_id, model_name, display_name, per_5hour, per_day, per_month, max_input_tokens, max_output_tokens, None)?;
     // A rename changes the advertised `<platform>:<model>` id.
     modules::proxy::invalidate_models_cache();
     Ok(model)

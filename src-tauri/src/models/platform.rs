@@ -31,6 +31,9 @@ pub struct Platform {
     pub base_url: String,
     /// Path prefix used in the proxy to identify this platform (e.g. "openai")
     pub path_prefix: String,
+    /// Additional API roots on the same origin, in discovery order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub model_paths: Vec<String>,
     /// Optional notes
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
@@ -51,6 +54,7 @@ impl Platform {
             name,
             base_url,
             path_prefix,
+            model_paths: Vec::new(),
             notes: None,
             sort_order: 0,
             created_at: chrono::Utc::now().timestamp(),

@@ -81,6 +81,8 @@
     "batch_delete_models_warning": "Ini akan memadam {count} model yang dipilih dan kaitannya. Tidak boleh dibuat asal.",
     "base_url": "URL Asas",
     "path_prefix": "Awalan Laluan",
+    "model_paths": "နောက်ထပ် API လမ်းကြောင်းများ (host တူ၊ ဗားရှင်းပါ တစ်ကြောင်းလျှင် တစ်ခု)",
+    "upstream_usage": "အသုံးပြုမှု စစ်ဆေးရန်",
     "path_prefix_hint": "အသုံးပြုပုံ ဥပမာ: http://localhost:PORT/{prefix}/v1/...  သို့မဟုတ် ပေါင်းစည်း /v1 (မော်ဒယ် id မှာ {prefix}:model)",
     "path_prefix_reserved": "'{prefix}' သည် သီးသန့်ထားသော ရှေ့ဆက်ဖြစ်သည် — /v1 သည် ပေါင်းစည်းဝင်ပေါက်ဖြစ်ပြီး ပလက်ဖောင်းကို မော်ဒယ် id မှ ဆုံးဖြတ်သည်",
     "fill_all_fields": "Sila isi semua medan",

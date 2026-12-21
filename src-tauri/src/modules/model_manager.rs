@@ -83,6 +83,7 @@ pub fn add_model(
     per_month: Option<u32>,
     max_input_tokens: Option<u64>,
     max_output_tokens: Option<u64>,
+    source_path: Option<String>,
 ) -> Result<Model, String> {
     let _guard = lock_store();
     let mut store = load_store()?;
@@ -90,6 +91,7 @@ pub fn add_model(
     if let Some(v) = per_5hour { model.per_5hour = v; }
     if let Some(v) = per_day { model.per_day = v; }
     if let Some(v) = per_month { model.per_month = v; }
+    model.source_path = source_path;
     model.max_input_tokens = max_input_tokens;
     model.max_output_tokens = max_output_tokens;
     model.sort_order = store.models.len() as i32;
@@ -109,6 +111,7 @@ pub fn update_model(
     per_month: Option<u32>,
     max_input_tokens: Option<Option<u64>>,
     max_output_tokens: Option<Option<u64>>,
+    source_path: Option<Option<String>>,
 ) -> Result<Model, String> {
     let _guard = lock_store();
     let mut store = load_store()?;
@@ -116,6 +119,7 @@ pub fn update_model(
         .find(|m| m.id == model_id)
         .ok_or_else(|| format!("Model not found: {}", model_id))?;
 
+    if let Some(path) = source_path { model.source_path = path; }
     if let Some(v) = model_name { model.model_name = v; }
     if let Some(v) = display_name { model.display_name = v; }
     if let Some(v) = per_5hour { model.per_5hour = v; }

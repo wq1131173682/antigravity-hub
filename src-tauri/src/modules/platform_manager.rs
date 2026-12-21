@@ -79,6 +79,24 @@ pub fn list_platforms(config: &crate::models::AppConfig) -> Vec<Platform> {
     platforms
 }
 
+fn normalize_model_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
+    let mut result = Vec::new();
+    for raw in paths {
+        let path = raw.trim().trim_end_matches('/');
+        if !path.starts_with('/') || path[1..].split('/').any(|part| {
+            matches!(part, "" | "." | "..") || !part.bytes().all(|c| {
+                c.is_ascii_alphanumeric() || b"-._~".contains(&c)
+            })
+        }) {
+            return Err(format!("Invalid API path '{raw}'. Example: /team/v1"));
+        }
+        if !result.iter().any(|p| p == path) {
+            result.push(path.to_owned());
+        }
+    }
+    Ok(result)
+}
+
 /// Add a new platform
 pub fn add_platform(
     config: &mut crate::models::AppConfig,
@@ -86,10 +104,12 @@ pub fn add_platform(
     base_url: String,
     path_prefix: String,
     notes: Option<String>,
+    model_paths: Option<Vec<String>>,
 ) -> Result<Platform, String> {
     validate_path_prefix(config, &path_prefix, None)?;
     let id = Uuid::new_v4().to_string();
     let mut platform = Platform::new(id, name, base_url, path_prefix.trim().to_string());
+    platform.model_paths = normalize_model_paths(model_paths.unwrap_or_default())?;
     platform.notes = notes;
     platform.sort_order = config.platforms.len() as i32;
     config.platforms.push(platform.clone());
@@ -104,6 +124,7 @@ pub fn update_platform(
     base_url: Option<String>,
     path_prefix: Option<String>,
     notes: Option<String>,
+    model_paths: Option<Vec<String>>,
 ) -> Result<Platform, String> {
     // Validate against the CURRENT config before borrowing the platform mutably.
     if let Some(ref prefix) = path_prefix {
@@ -114,6 +135,9 @@ pub fn update_platform(
         .find(|p| p.id == platform_id)
         .ok_or_else(|| format!("Platform not found: {}", platform_id))?;
     
+    if let Some(paths) = model_paths {
+        platform.model_paths = normalize_model_paths(paths)?;
+    }
     if let Some(name) = name {
         platform.name = name;
     }
@@ -250,6 +274,7 @@ mod tests {
             None,
             Some("glm".to_string()),
             None,
+            None,
         )
         .expect_err("renaming onto another platform's prefix must fail");
         assert!(err.contains("already used"), "got: {}", err);
@@ -267,6 +292,7 @@ mod tests {
                 "SenseNova".into(),
                 "https://example.com".into(),
                 " v1 ".into(),
+                None,
                 None
             )
             .is_err(),
@@ -278,6 +304,7 @@ mod tests {
             "SenseNova".into(),
             "https://example.com".into(),
             " sensenova ".into(),
+            None,
             None,
         )
         .expect("ordinary prefix must be accepted");

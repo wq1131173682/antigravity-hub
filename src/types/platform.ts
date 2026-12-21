@@ -8,6 +8,7 @@ export interface Platform {
   name: string;
   base_url: string;
   path_prefix: string;
+  model_paths?: string[];
   notes?: string;
   created_at: number;
   base_url_overrides?: PathOverride[];
@@ -18,6 +19,7 @@ export interface Model {
   id: string;
   platform_id: string;
   model_name: string;
+  source_path?: string | null;
   display_name: string;
   per_5hour: number;
   per_day: number;

@@ -15,8 +15,8 @@ interface PlatformState {
 
   // Platform
   fetchPlatforms: () => Promise<void>;
-  addPlatform: (name: string, baseUrl: string, pathPrefix: string) => Promise<void>;
-  updatePlatform: (platformId: string, name?: string, baseUrl?: string, pathPrefix?: string) => Promise<void>;
+  addPlatform: (name: string, baseUrl: string, pathPrefix: string, modelPaths?: string[]) => Promise<void>;
+  updatePlatform: (platformId: string, name?: string, baseUrl?: string, pathPrefix?: string, modelPaths?: string[]) => Promise<void>;
   deletePlatform: (platformId: string) => Promise<void>;
 
   // Keys
@@ -75,10 +75,10 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
     }
   },
 
-  addPlatform: async (name: string, baseUrl: string, pathPrefix: string) => {
+  addPlatform: async (name: string, baseUrl: string, pathPrefix: string, modelPaths?: string[]) => {
     set({ loading: true, error: null });
     try {
-      await platformService.addPlatform(name, baseUrl, pathPrefix);
+      await platformService.addPlatform(name, baseUrl, pathPrefix, undefined, modelPaths);
       await get().fetchPlatforms();
       set({ loading: false });
     } catch (e) {
@@ -87,10 +87,10 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
     }
   },
 
-  updatePlatform: async (platformId: string, name?: string, baseUrl?: string, pathPrefix?: string) => {
+  updatePlatform: async (platformId: string, name?: string, baseUrl?: string, pathPrefix?: string, modelPaths?: string[]) => {
     set({ loading: true, error: null });
     try {
-      await platformService.updatePlatform(platformId, name, baseUrl, pathPrefix);
+      await platformService.updatePlatform(platformId, name, baseUrl, pathPrefix, undefined, modelPaths);
       await get().fetchPlatforms();
       set({ loading: false });
     } catch (e) {

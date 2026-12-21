@@ -9,8 +9,8 @@ export async function listPlatforms(): Promise<Platform[]> {
   return await invoke('list_platforms');
 }
 
-export async function addPlatform(name: string, baseUrl: string, pathPrefix: string, notes?: string): Promise<Platform> {
-  return await invoke('add_platform', { name, baseUrl, pathPrefix, notes });
+export async function addPlatform(name: string, baseUrl: string, pathPrefix: string, notes?: string, modelPaths?: string[]): Promise<Platform> {
+  return await invoke('add_platform', { name, baseUrl, pathPrefix, notes, modelPaths });
 }
 
 export async function updatePlatform(
@@ -18,9 +18,14 @@ export async function updatePlatform(
   name?: string,
   baseUrl?: string,
   pathPrefix?: string,
-  notes?: string
+  notes?: string,
+  modelPaths?: string[]
 ): Promise<Platform> {
-  return await invoke('update_platform', { platformId, name, baseUrl, pathPrefix, notes });
+  return await invoke('update_platform', { platformId, name, baseUrl, pathPrefix, notes, modelPaths });
+}
+
+export function getUpstreamUsage(platformId: string, keyId: string): Promise<unknown> {
+  return invoke('get_upstream_usage', { platformId, keyId });
 }
 
 export async function deletePlatform(platformId: string): Promise<void> {
@@ -74,6 +79,7 @@ export interface RefreshModelsResult {
 }
 
 export interface UpstreamModelInfo {
+  source_path: string | null;
   model_name: string;
   display_name: string;
   max_input_tokens?: number | null;

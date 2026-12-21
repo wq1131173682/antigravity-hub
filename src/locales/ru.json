@@ -81,6 +81,8 @@
     "batch_delete_models_warning": "Будут удалены выбранные модели ({count}) и их связи. Действие необратимо.",
     "base_url": "Базовый URL",
     "path_prefix": "Префикс пути",
+    "model_paths": "Дополнительные пути API (тот же хост, с версией, по одному в строке)",
+    "upstream_usage": "Проверить расход у провайдера",
     "path_prefix_hint": "Пример доступа: http://localhost:PORT/{prefix}/v1/...  или единый /v1 (id модели: {prefix}:model)",
     "path_prefix_reserved": "«{prefix}» зарезервирован: /v1 — единая точка входа, платформа определяется id модели",
     "fill_all_fields": "Заполните все поля",

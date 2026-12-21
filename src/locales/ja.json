@@ -81,6 +81,8 @@
     "batch_delete_models_warning": "選択した {count} 個のモデルと関連付けを削除します。元に戻せません。",
     "base_url": "ベースURL",
     "path_prefix": "パスプレフィックス",
+    "model_paths": "追加 API パス（同一ホスト、バージョンを含めて 1 行に 1 件）",
+    "upstream_usage": "プロバイダーの使用量を確認",
     "path_prefix_hint": "アクセス例: http://localhost:PORT/{prefix}/v1/...  または統合 /v1（モデル id は {prefix}:model）",
     "path_prefix_reserved": "「{prefix}」は予約済みです：/v1 は統合エンドポイント（プラットフォームはモデル id で決まります）",
     "fill_all_fields": "すべての項目を入力してください",

@@ -81,6 +81,8 @@
     "batch_delete_models_warning": "Seçili {count} model ve ilişkileri silinecek. Bu işlem geri alınamaz.",
     "base_url": "Temel URL",
     "path_prefix": "Yol Öneki",
+    "model_paths": "Ek API yolları (aynı sunucuda, sürümle birlikte her satıra bir yol)",
+    "upstream_usage": "Sağlayıcı kullanımını sorgula",
     "path_prefix_hint": "Erişim örneği: http://localhost:PORT/{prefix}/v1/...  ya da birleşik /v1 (model kimliği {prefix}:model)",
     "path_prefix_reserved": "'{prefix}' ayrılmıştır: /v1 birleşik giriştir, platformu model kimliği belirler",
     "fill_all_fields": "Lütfen tüm alanları doldurun",

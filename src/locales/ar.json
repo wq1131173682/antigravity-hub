@@ -81,6 +81,8 @@
     "batch_delete_models_warning": "سيؤدي هذا إلى حذف {count} نموذجًا محددًا وارتباطاتها. لا يمكن التراجع.",
     "base_url": "عنوان الأساس",
     "path_prefix": "بادئة المسار",
+    "model_paths": "مسارات API إضافية (نفس المضيف، مسار بإصداره في كل سطر)",
+    "upstream_usage": "عرض استخدام المنصة",
     "path_prefix_hint": "مثال الوصول: http://localhost:PORT/{prefix}/v1/...  أو المدخل الموحّد /v1 (معرّف النموذج {prefix}:model)",
     "path_prefix_reserved": "«{prefix}» محجوز: /v1 هو المدخل الموحّد وتُحدَّد المنصّة من معرّف النموذج",
     "fill_all_fields": "يرجى ملء جميع الحقول",
