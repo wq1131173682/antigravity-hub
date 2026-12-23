@@ -45,7 +45,7 @@
     "local_usage": "本機代理用量",
     "total_tokens": "Token 總數",
     "reset_usage": "清除統計",
-    "confirm_reset_usage": "要清除所有平台的本機代理用量統計嗎？",
+    "confirm_reset_history": "要清除所有平台的本機用量與呼叫記錄嗎？",
     "usage_unavailable": "暫時無法讀取本機用量",
     "key_switched": "已切換金鑰"
   },

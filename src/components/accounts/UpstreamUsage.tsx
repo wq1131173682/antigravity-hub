@@ -1,6 +1,4 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getUpstreamUsage } from '../../services/platformService';
 
 const labels: Record<string, string> = {
   data: 'data',
@@ -79,43 +77,13 @@ function UsageFields({ value }: { value: unknown }) {
   return <div className="max-h-72 overflow-auto">{value == null || value === '' ? t('upstream_usage.empty') : render(value)}</div>;
 }
 
-export default function UpstreamUsage({ platformId, keyId }: { platformId: string; keyId: string }) {
+export function UsagePayload({ value }: { value: unknown }) {
   const { t } = useTranslation();
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<{ value: unknown } | null>(null);
-  const [error, setError] = useState('');
-
-  const query = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      setResult({ value: await getUpstreamUsage(platformId, keyId) });
-    } catch (e) {
-      setResult(null);
-      setError(String(e));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="mt-2 text-xs">
-      <button type="button" className="font-medium text-blue-600 hover:underline disabled:opacity-50 dark:text-blue-400" disabled={loading} onClick={query}>
-        {loading ? t('common.loading') : t('accounts.upstream_usage')}
-      </button>
-      {error && <p role="alert" className="mt-2 break-words text-red-600 dark:text-red-400">{error}</p>}
-      {result && (
-        <>
-          <button type="button" className="ms-3 text-gray-500 hover:underline" onClick={() => setResult(null)}>{t('common.hide')}</button>
-          <div className="mt-2">
-            <UsageFields value={result.value} />
-            <details className="mt-2">
-              <summary className="cursor-pointer text-gray-500">{t('upstream_usage.raw_json')}</summary>
-              <pre className="mt-1 max-h-48 select-text overflow-auto rounded bg-base-200 p-2">{JSON.stringify(result.value, null, 2)}</pre>
-            </details>
-          </div>
-        </>
-      )}
-    </div>
-  );
+  return <>
+    <UsageFields value={value} />
+    <details className="mt-2">
+      <summary className="cursor-pointer text-gray-600 dark:text-gray-400">{t('upstream_usage.raw_json')}</summary>
+      <pre className="mt-1 max-h-48 select-text overflow-auto rounded bg-base-200 p-2">{JSON.stringify(value, null, 2)}</pre>
+    </details>
+  </>;
 }

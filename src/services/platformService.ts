@@ -219,6 +219,49 @@ export interface TokenStats {
   last_updated: number;
 }
 
+export interface RequestRecord {
+  id: string;
+  started_at: number;
+  platform_id: string;
+  model: string;
+  key_id: string | null;
+  endpoint: string;
+  status: number;
+  upstream_status: number | null;
+  attempts: number;
+  streaming: boolean;
+  interrupted: boolean;
+  first_ms: number | null;
+  duration_ms: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cached_tokens: number | null;
+  total_tokens: number | null;
+}
+
+export interface RequestHistory {
+  replace: boolean;
+  limit: number;
+  records: RequestRecord[];
+  aggregate: TokenStats;
+  per_platform: Record<string, TokenStats>;
+}
+
+export interface UsageKey {
+  id: string;
+  platform_id: string;
+  name: string;
+  active: boolean;
+}
+
+export function getRequestHistory(after?: string): Promise<RequestHistory> {
+  return invoke('get_request_history', { after });
+}
+
+export function listUsageKeys(): Promise<UsageKey[]> {
+  return invoke('list_usage_keys');
+}
+
 export async function getTokenStats(): Promise<TokenStats> {
   return await invoke('get_token_stats');
 }

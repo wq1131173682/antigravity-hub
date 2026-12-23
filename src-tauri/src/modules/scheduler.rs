@@ -3,6 +3,13 @@ use tracing::{info, warn};
 
 /// Start the background scheduler for periodic cleanup
 pub fn start_scheduler() {
+    tauri::async_runtime::spawn(async {
+        let mut timer = time::interval(Duration::from_secs(5));
+        loop {
+            timer.tick().await;
+            let _ = tokio::task::spawn_blocking(super::token_stats::flush).await;
+        }
+    });
     tauri::async_runtime::spawn(async move {
         info!("Scheduler started. Cleaning expired data every 30 seconds...");
 

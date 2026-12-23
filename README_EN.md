@@ -96,6 +96,8 @@ npm run tauri build
 3. Point any OpenAI-compatible client at `http://127.0.0.1:5343/v1` (unified) or `http://127.0.0.1:5343/{platform-prefix}/v1`
 4. (Optional) Codex CLI integration is archived/disabled in v5.3.10; watch for it in a future release
 
+The dashboard keeps up to 5,000 recent model calls, with provider-reported tokens and timing. First text measures the wait for visible streaming text; total time includes retries. Model statistics support local cost estimates at configurable CNY prices per million tokens. Use **Provider usage** to query a key's upstream `/usage` and inspect the raw response. Platform lifetime totals survive upgrades, but historical call details are only available for requests recorded by the new dashboard.
+
 ## Tech Stack
 
 | Layer | Technology |

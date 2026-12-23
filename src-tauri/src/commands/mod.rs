@@ -208,11 +208,24 @@ pub async fn get_token_stats_by_platform() -> Result<std::collections::HashMap<S
     Ok(modules::token_stats::get_platform_summary())
 }
 
-/// Reset aggregate token counters.
+#[tauri::command]
+pub async fn get_request_history(after: Option<String>) -> modules::token_stats::History {
+    modules::token_stats::history(after.as_deref())
+}
+
+#[tauri::command]
+pub async fn list_usage_keys() -> Result<Vec<serde_json::Value>, String> {
+    Ok(modules::keystore::load_key_store()?.keys.into_iter().map(|k| {
+        serde_json::json!({
+            "id": k.id, "platform_id": k.platform_id, "name": k.name, "active": k.is_active()
+        })
+    }).collect())
+}
+
+/// Reset aggregate token counters and request history.
 #[tauri::command]
 pub async fn reset_token_stats() -> Result<(), String> {
-    modules::token_stats::reset();
-    Ok(())
+    modules::token_stats::reset()
 }
 
 /// Set auto-switch enabled/disabled

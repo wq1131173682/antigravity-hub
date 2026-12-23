@@ -7,6 +7,7 @@ use once_cell::sync::Lazy;
 use rand::seq::SliceRandom;
 
 use tracing::{info, warn, error};
+use super::request_log::{Observed, Trace};
 
 /// Cached models list response, refreshed every 60 seconds
 static MODELS_CACHE: once_cell::sync::Lazy<std::sync::Mutex<Option<(String, std::time::Instant)>>> = once_cell::sync::Lazy::new(|| std::sync::Mutex::new(None));
@@ -1221,6 +1222,7 @@ async fn proxy_handler(
     headers: axum::http::HeaderMap,
     body: axum::body::Body,
 ) -> axum::response::Response {
+    let started = std::time::Instant::now();
     let path = uri.path().trim_start_matches('/');
 
     // Model discovery is prefix-agnostic: serve the global model list for
@@ -1433,6 +1435,9 @@ async fn proxy_handler(
 
     // Try forwarding the request with key rotation
     let client = PROXY_CLIENT.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let mut trace = route.upstream_model.as_deref().map(|name| {
+        Trace::new(started, &route.platform_id, name, &route.target_path)
+    });
     let result = forward_with_retry(
         client,
         &method,
@@ -1446,10 +1451,11 @@ async fn proxy_handler(
         route.upstream_model.clone(),
         model.map(|m| m.id),
         wants_early_flush,
+        &mut trace,
     )
     .await;
 
-    match result {
+    let response = match result {
         Ok(response) => response,
         Err(ProxyFailure::RateLimited { retry_after, message }) => {
             // The upstream answered (429) and the key pool is cooling down, so
@@ -1466,7 +1472,12 @@ async fn proxy_handler(
             error!("Proxy error for {}: {}", target_url_str, e);
             error_response(502, format!("Proxy error: {}", e))
         }
+    };
+    // Streaming bodies own their trace until EOF, error or cancellation.
+    if let Some(t) = &mut trace {
+        t.finish(response.status().as_u16());
     }
+    response
 }
 
 /// Resolved routing target for one incoming proxy request.
@@ -1972,6 +1983,7 @@ async fn forward_with_retry(
     // Key rotation on 429/5xx happens *before* committing, so a throttled key
     // no longer breaks the conversation.
     early_flush_mode: bool,
+    trace: &mut Option<Trace>,
 ) -> Result<axum::response::Response, ProxyFailure> {
     // Sequential id for this incoming request (one per proxy_handler call).
     let req_id = REQ_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
@@ -2199,10 +2211,10 @@ async fn forward_with_retry(
         // Add the full body
         req_builder = req_builder.body(body_bytes.clone());
 
-        // Debug: log the upstream request for troubleshooting
-        if let Ok(body_preview) = std::str::from_utf8(&body_bytes) {
-            let preview: String = body_preview.chars().take(500).collect();
-            info!("[req {}] Forwarding to upstream: {} | body: {}", req_id, target_url, preview);
+        if let Some(t) = trace.as_mut() {
+            t.record.key_id = Some(key_id.clone());
+            t.record.attempts += 1;
+            t.record.upstream_status = None;
         }
 
         // Send the request (non-streaming, or streaming with retry loop)
@@ -2237,6 +2249,9 @@ async fn forward_with_retry(
         };
 
         let status = resp.status();
+        if let Some(t) = trace.as_mut() {
+            t.record.upstream_status = Some(status.as_u16());
+        }
         info!("[req {}] upstream responded status={} (key[{}]={})", req_id, status, key_idx, key_id);
 
         // 429: rate limited. Use compatible rotation: retry the same key with
@@ -2432,7 +2447,6 @@ async fn forward_with_retry(
             // entries at 17:29:26 and 17:42:38 on 2026-08-12).
             response_builder = response_builder.header("connection", "close");
 
-            crate::modules::token_stats::record_streaming_for_platform(Some(platform_id));
             // Pure pass-through streaming (OpenAI SDKs, ChatGPT Work, Codex CLI
             // against native-Responses upstreams, generic clients, etc.). The
             // body is relayed byte-for-byte; only transport-level care is taken:
@@ -2444,7 +2458,7 @@ async fn forward_with_retry(
             // `fetch().getReader()` time out on idle SSE connections and
             // truncate the response mid-stream —surfacing as "the assistant's
             // reply cut off after a tool call".
-            let upstream = resp.bytes_stream();
+            let upstream = Observed::new(resp.bytes_stream(), trace.take(), status.as_u16(), true);
             // Early-flush mode (sensenova / WorkBuddy): prepend an immediate
             // SSE comment so the client's reader never sees an idle socket and
             // abandons the first send. This branch is reached only AFTER a 2xx
@@ -2490,7 +2504,9 @@ async fn forward_with_retry(
                 MAX_BUFFERED_RESPONSE_BYTES
             );
             return response_builder
-                .body(axum::body::Body::from_stream(resp.bytes_stream()))
+                .body(axum::body::Body::from_stream(Observed::new(
+                    resp.bytes_stream(), trace.take(), status.as_u16(), false,
+                )))
                 .map_err(|e| ProxyFailure::Other(format!("Failed to build response: {}", e)));
         }
 
@@ -2507,23 +2523,8 @@ async fn forward_with_retry(
             }
         };
 
-        // Try to extract `usage` from the JSON body. Both OpenAI and Anthropic
-        // expose prompt/completion token counts under `usage.{prompt_tokens,
-        // completion_tokens}`; missing fields are silently ignored.
-        if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&body_bytes) {
-            if let Some(usage) = json.get("usage") {
-                let prompt = usage
-                    .get("prompt_tokens")
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(0);
-                let completion = usage
-                    .get("completion_tokens")
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(0);
-                if prompt > 0 || completion > 0 {
-                    crate::modules::token_stats::record_usage_for_platform(Some(platform_id), prompt, completion);
-                }
-            }
+        if let Some(t) = trace.as_mut() {
+            t.json(&body_bytes);
         }
 
         // Pure pass-through: the body is forwarded byte-for-byte.
@@ -3267,6 +3268,18 @@ mod tests {
             }
             let app = axum::Router::new()
                 .route("/v1/chat/completions", axum::routing::post(handle))
+                .route("/v1/responses", axum::routing::post(|| async {
+                    let events = futures::stream::iter([": ping\n\n", TEXT_EVENT, USAGE_EVENT]);
+                    let chunks = futures::StreamExt::then(events, |event| async move {
+                        if event == TEXT_EVENT {
+                            tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+                        }
+                        Ok::<_, std::convert::Infallible>(event)
+                    });
+                    axum::response::Response::builder()
+                        .header("content-type", "text/event-stream")
+                        .body(axum::body::Body::from_stream(chunks)).unwrap()
+                }))
                 .route("/v1/models", axum::routing::get(|| async {
                     axum::Json(serde_json::json!({"data": [{"id": "shared-model"}]}))
                 }))
@@ -3428,6 +3441,32 @@ mod tests {
         let text = String::from_utf8_lossy(&bytes).to_string();
         let json = serde_json::from_str(&text).unwrap_or(serde_json::json!(null));
         (status, json, cache)
+    }
+
+    const TEXT_EVENT: &str = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\n";
+    const USAGE_EVENT: &str = "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":25,\"input_tokens_details\":{\"cached_tokens\":8},\"output_tokens\":5}}}\n\n";
+
+    #[tokio::test]
+    async fn stream_is_unchanged_and_recorded_once_after_completion() {
+        let _guard = unified_routing_lock().lock().await;
+        let (_tmp, _) = setup_unified_test_env("record").await;
+        let before = crate::modules::token_stats::history(None);
+        let (status, body) = post_json("/v1/responses", serde_json::json!({
+            "model":"glm:shared-model", "stream":true, "input":"private prompt"
+        })).await;
+        assert_eq!(status, 200);
+        assert_eq!(body, format!(": ping\n\n{TEXT_EVENT}{USAGE_EVENT}"));
+        let after = crate::modules::token_stats::history(before.records.first().map(|r| r.id.as_str()));
+        assert_eq!(after.records.len(), 1);
+        assert_eq!(after.aggregate.total_tokens - before.aggregate.total_tokens, 30);
+        let r = &after.records[0];
+        assert_eq!(r.model, "shared-model");
+        assert_eq!(r.key_id.as_deref(), Some("k-glm"));
+        assert!(r.streaming && !r.interrupted);
+        assert_eq!(r.cached_tokens, Some(8));
+        assert!(r.first_ms.unwrap() >= 35 && r.first_ms.unwrap() <= r.duration_ms);
+        let json = serde_json::to_string(r).unwrap();
+        assert!(!json.contains("private prompt") && !json.contains("hello") && !json.contains("sk-glm"));
     }
 
     #[tokio::test]

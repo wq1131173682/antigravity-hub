@@ -5,7 +5,7 @@ import type { Model, Platform } from '../types/platform';
 import type { TestModelResult, UpstreamModelInfo } from '../services/platformService';
 import { showToast } from '../components/common/ToastContainer';
 import Dialog from '../components/common/Dialog';
-import UpstreamUsage from '../components/accounts/UpstreamUsage';
+import { Link } from 'react-router-dom';
 import { QuotaBar } from '../components/common/QuotaBar';
 import ModalDialog from '../components/common/ModalDialog';
 import {
@@ -756,7 +756,7 @@ function Accounts() {
                               </button>
                             </div>
                           </div>
-                          <UpstreamUsage platformId={k.platform_id} keyId={k.id} />
+                          <Link to={{ pathname: '/', search: new URLSearchParams({ view: 'provider_usage', platform: k.platform_id, key: k.id }).toString() }} className="mt-2 inline-block text-xs font-medium text-blue-600 hover:underline dark:text-blue-400">{t('accounts.upstream_usage')}</Link>
                           {/* Key value */}
                           <div className="mt-2">
                             <div className="font-mono text-xs bg-gray-50 dark:bg-base-300 px-2 py-1.5 rounded text-gray-700 dark:text-gray-300 break-all">

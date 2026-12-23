@@ -169,6 +169,8 @@ pub fn run() {
             // Aggregate token I/O counters
             commands::get_token_stats,
             commands::get_token_stats_by_platform,
+            commands::get_request_history,
+            commands::list_usage_keys,
             commands::reset_token_stats,
             // Proxy control
             commands::start_proxy,
