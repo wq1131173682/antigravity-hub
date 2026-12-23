@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePlatformStore } from '../stores/usePlatformStore';
 import type { Model, Platform } from '../types/platform';
-import { getUpstreamUsage, type TestModelResult, type UpstreamModelInfo } from '../services/platformService';
+import type { TestModelResult, UpstreamModelInfo } from '../services/platformService';
 import { showToast } from '../components/common/ToastContainer';
 import Dialog from '../components/common/Dialog';
+import UpstreamUsage from '../components/accounts/UpstreamUsage';
 import { QuotaBar } from '../components/common/QuotaBar';
 import ModalDialog from '../components/common/ModalDialog';
 import {
@@ -22,7 +23,6 @@ function AddModelDialog({ open, onClose, platformId }: { open: boolean; onClose:
   const { addModel } = usePlatformStore();
   const [modelName, setModelName] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [limit5h, setLimit5h] = useState('10000');
   const [limitDay, setLimitDay] = useState('50000');
   const [limitMonth, setLimitMonth] = useState('1000000');
   const [maxInputTokens, setMaxInputTokens] = useState('1048576');
@@ -30,7 +30,7 @@ function AddModelDialog({ open, onClose, platformId }: { open: boolean; onClose:
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (open) { setModelName(''); setDisplayName(''); setLimit5h('10000'); setLimitDay('50000'); setLimitMonth('1000000'); setMaxInputTokens('1048576'); setMaxOutputTokens('65536'); }
+    if (open) { setModelName(''); setDisplayName(''); setLimitDay('50000'); setLimitMonth('1000000'); setMaxInputTokens('1048576'); setMaxOutputTokens('65536'); }
   }, [open]);
 
   const handleSave = async () => {
@@ -38,7 +38,7 @@ function AddModelDialog({ open, onClose, platformId }: { open: boolean; onClose:
     setSaving(true);
     try {
       await addModel(platformId, modelName.trim(), displayName.trim() || modelName.trim(),
-        Number(limit5h), Number(limitDay), Number(limitMonth),
+        Number(limitDay), Number(limitMonth),
         maxInputTokens.trim() ? Number(maxInputTokens) : null,
         maxOutputTokens.trim() ? Number(maxOutputTokens) : null);
       showToast(t('common.success'), 'success');
@@ -64,11 +64,7 @@ function AddModelDialog({ open, onClose, platformId }: { open: boolean; onClose:
             <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('accounts.display_name')}</label>
             <input className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="GPT-4o" />
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('quota.per_5hour')}</label>
-              <input type="number" min="0" className="w-full px-2 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none" value={limit5h} onChange={e => setLimit5h(e.target.value)} />
-            </div>
+          <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('quota.per_day')}</label>
               <input type="number" min="0" className="w-full px-2 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none" value={limitDay} onChange={e => setLimitDay(e.target.value)} />
@@ -107,7 +103,6 @@ function AddModelDialog({ open, onClose, platformId }: { open: boolean; onClose:
 function EditModelQuotaDialog({ open, onClose, model }: { open: boolean; onClose: () => void; model: Model | null }) {
   const { t } = useTranslation();
   const { updateModelLimits } = usePlatformStore();
-  const [limit5h, setLimit5h] = useState('0');
   const [limitDay, setLimitDay] = useState('0');
   const [limitMonth, setLimitMonth] = useState('0');
   const [maxInputTokens, setMaxInputTokens] = useState('');
@@ -116,7 +111,6 @@ function EditModelQuotaDialog({ open, onClose, model }: { open: boolean; onClose
 
   useEffect(() => {
     if (open && model) {
-      setLimit5h(String(model.per_5hour ?? 0));
       setLimitDay(String(model.per_day ?? 0));
       setLimitMonth(String(model.per_month ?? 0));
       setMaxInputTokens(model.max_input_tokens ? String(model.max_input_tokens) : '');
@@ -128,7 +122,7 @@ function EditModelQuotaDialog({ open, onClose, model }: { open: boolean; onClose
     if (!model) return;
     setSaving(true);
     try {
-      await updateModelLimits(model.id, Number(limit5h), Number(limitDay), Number(limitMonth),
+      await updateModelLimits(model.id, Number(limitDay), Number(limitMonth),
         maxInputTokens.trim() ? Number(maxInputTokens) : null,
         maxOutputTokens.trim() ? Number(maxOutputTokens) : null);
       showToast(t('common.success'), 'success');
@@ -146,11 +140,7 @@ function EditModelQuotaDialog({ open, onClose, model }: { open: boolean; onClose
           <button className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X className="w-5 h-5" /></button>
         </div>
         <div className="space-y-3">
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('quota.per_5hour')}</label>
-              <input type="number" min="0" className="w-full px-2 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none" value={limit5h} onChange={e => setLimit5h(e.target.value)} />
-            </div>
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('quota.per_day')}</label>
               <input type="number" min="0" className="w-full px-2 py-2 text-sm border border-gray-200 dark:border-base-300 rounded-lg bg-white dark:bg-base-200 text-gray-900 dark:text-base-content focus:ring-2 focus:ring-blue-500 outline-none" value={limitDay} onChange={e => setLimitDay(e.target.value)} />
@@ -655,10 +645,7 @@ function Accounts() {
 
                         {/* Quota bars */}
                         <div className="px-4 py-3 border-b border-gray-100 dark:border-base-200">
-                          <div className="grid grid-cols-3 gap-3">
-                            {(model.per_5hour || 0) > 0 && (
-                              <QuotaBar used={usage.reduce((s, u) => s + (u.five_hour?.count || 0), 0)} limit={model.per_5hour} label={t('quota.per_5hour')} size="xs" />
-                            )}
+                          <div className="grid grid-cols-2 gap-3">
                             {(model.per_day || 0) > 0 && (
                               <QuotaBar used={usage.reduce((s, u) => s + (u.day?.count || 0), 0)} limit={model.per_day} label={t('quota.per_day')} size="xs" />
                             )}
@@ -688,7 +675,8 @@ function Accounts() {
                                     </div>
                                     <div className="flex items-center gap-3">
                                       <span className="text-[11px] text-gray-500">
-                                        {t('quota.used_count').replace('{used}', String(keyUsage?.five_hour?.count || 0))}/{model.per_5hour || '-'}
+                                        {t('quota.per_day')} {keyUsage?.day.count ?? 0}/{model.per_day || '∞'}
+                                        {' · '}{t('quota.per_month')} {keyUsage?.month.count ?? 0}/{model.per_month || '∞'}
                                       </span>
                                       <button className="p-1 text-gray-500 hover:text-red-500 transition-colors" onClick={() => handleDisassociate(k.id, model.id)} title={t('accounts.remove_key')}>
                                         <Unlink className="w-3 h-3" />
@@ -869,34 +857,6 @@ function ModelPathsField({ value, onChange }: { value: string; onChange: (text: 
         placeholder={'/team-a/v1\n/team-b/v1'}
       />
     </label>
-  );
-}
-
-function UpstreamUsage({ platformId, keyId }: { platformId: string; keyId: string }) {
-  const { t } = useTranslation();
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState('');
-  const query = async () => {
-    setLoading(true);
-    setResult('');
-    try {
-      setResult(JSON.stringify(await getUpstreamUsage(platformId, keyId), null, 2));
-    } catch (e) {
-      showToast(`${t('common.error')}: ${e}`, 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-  return (
-    <div className="mt-2 text-xs">
-      <button className="text-blue-500 disabled:opacity-50" disabled={loading} onClick={query}>
-        {t('accounts.upstream_usage')} {loading ? '…' : '/usage'}
-      </button>
-      {result && <>
-        <button className="ml-3 text-gray-500" onClick={() => setResult('')}>{t('common.hide')}</button>
-        <pre className="mt-2 max-h-52 overflow-auto rounded bg-base-200 p-2 select-text">{result}</pre>
-      </>}
-    </div>
   );
 }
 

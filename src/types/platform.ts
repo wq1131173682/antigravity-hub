@@ -21,7 +21,6 @@ export interface Model {
   model_name: string;
   source_path?: string | null;
   display_name: string;
-  per_5hour: number;
   per_day: number;
   per_month: number;
   sort_order: number;
@@ -45,7 +44,6 @@ export interface ModelUsageEntry {
   key_id: string;
   model_id: string;
   platform_id: string;
-  five_hour: { count: number; max: number; window_start: number };
   day: { count: number; max: number; window_start: number };
   month: { count: number; max: number; window_start: number };
   consecutive_429: number;

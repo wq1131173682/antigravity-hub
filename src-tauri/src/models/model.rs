@@ -13,9 +13,6 @@ pub struct Model {
     pub source_path: Option<String>,
     /// Human-readable display name (e.g. "GPT-4")
     pub display_name: String,
-    /// Max requests per 5-hour window
-    #[serde(default = "default_5hour")]
-    pub per_5hour: u32,
     /// Max requests per day
     #[serde(default = "default_day")]
     pub per_day: u32,
@@ -36,7 +33,6 @@ pub struct Model {
     pub max_output_tokens: Option<u64>,
 }
 
-fn default_5hour() -> u32 { 3000 }
 fn default_day() -> u32 { 10000 }
 fn default_month() -> u32 { 100000 }
 
@@ -48,7 +44,6 @@ impl Model {
             model_name,
             source_path: None,
             display_name,
-            per_5hour: default_5hour(),
             per_day: default_day(),
             per_month: default_month(),
             sort_order: 0,

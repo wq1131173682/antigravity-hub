@@ -5,7 +5,7 @@ export interface QuotaBarProps {
   used: number;
   /** hard limit (0 / negative = unlimited → rendered as an empty neutral track) */
   limit: number;
-  /** Optional label rendered above the bar (e.g. "5h 限额"). */
+  /** Optional label rendered above the bar (e.g. "每日限额"). */
   label?: string;
   /** Explicit over-quota flag; overrides ratio-based detection. */
   over?: boolean;

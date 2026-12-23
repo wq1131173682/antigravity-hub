@@ -10,6 +10,36 @@ use super::platform_manager;
 
 const QUOTA_WINDOW_FILE: &str = "quota_windows.json";
 
+#[cfg(test)]
+mod tests {
+    use super::{ModelKeyTracker, UsageLimits};
+
+    #[test]
+    fn legacy_hourly_timestamps_do_not_affect_availability() {
+        let now = chrono::Utc::now().timestamp();
+        let mut saved = serde_json::to_value(ModelKeyTracker::new(
+            "key".into(),
+            "model".into(),
+            "platform".into(),
+        ))
+        .unwrap();
+        saved["five_hour"] = serde_json::json!({ "timestamps": [now, now] });
+        saved["day"]["timestamps"] = serde_json::json!([now]);
+        saved["month"]["timestamps"] = serde_json::json!([now - 86400, now]);
+        let tracker: ModelKeyTracker = serde_json::from_value(saved).unwrap();
+        assert_eq!(tracker.day.len(), 1);
+        assert_eq!(tracker.month.len(), 2);
+        assert!(tracker.exceeded_windows_with(&UsageLimits {
+            max_per_day: 2,
+            max_per_month: 3,
+        }).is_empty());
+        assert_eq!(tracker.exceeded_windows_with(&UsageLimits {
+            max_per_day: 1,
+            max_per_month: 2,
+        }), ["day", "month"]);
+    }
+}
+
 // ── Sliding-window tracker ──
 
 /// A sliding usage window tracker using individual call timestamps.
@@ -70,7 +100,6 @@ impl UsageWindow {
 /// Limits fetched from Model config
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default)]
 pub struct UsageLimits {
-    pub max_per_5hrs: u32,
     pub max_per_day: u32,
     pub max_per_month: u32,
 }
@@ -78,7 +107,6 @@ pub struct UsageLimits {
 impl UsageLimits {
     /// Used for models that no longer exist (or have never had limits).
     pub const UNLIMITED: UsageLimits = UsageLimits {
-        max_per_5hrs: u32::MAX,
         max_per_day: u32::MAX,
         max_per_month: u32::MAX,
     };
@@ -90,7 +118,6 @@ pub struct ModelKeyTracker {
     pub key_id: String,
     pub model_id: String,
     pub platform_id: String,
-    pub five_hour: UsageWindow,
     pub day: UsageWindow,
     pub month: UsageWindow,
     pub consecutive_429: u32,
@@ -107,7 +134,6 @@ impl ModelKeyTracker {
             key_id,
             model_id,
             platform_id,
-            five_hour: UsageWindow::new(),
             day: UsageWindow::new(),
             month: UsageWindow::new(),
             consecutive_429: 0,
@@ -124,14 +150,12 @@ impl ModelKeyTracker {
         let models = super::model_manager::list_models(&self.platform_id)?;
         if let Some(model) = models.iter().find(|m| m.id == self.model_id) {
             Ok(UsageLimits {
-                max_per_5hrs: model.per_5hour,
                 max_per_day: model.per_day,
                 max_per_month: model.per_month,
             })
         } else {
             // Model deleted - return no limits
             Ok(UsageLimits {
-                max_per_5hrs: u32::MAX,
                 max_per_day: u32::MAX,
                 max_per_month: u32::MAX,
             })
@@ -139,8 +163,6 @@ impl ModelKeyTracker {
     }
 
     /// Record a successful API call — sliding-window timestamps.
-    /// Rolling 5-hour window = 5 * 3600 seconds
-    const FIVE_HOUR_SECS: i64 = 5 * 3600;
     /// Rolling 1-day window = 24 * 3600 seconds
     const DAY_SECS: i64 = 86400;
     /// Rolling 31-day window (covers all calendar months including those with 31 days)
@@ -148,7 +170,6 @@ impl ModelKeyTracker {
 
     pub fn record_call(&mut self) {
         let now = chrono::Utc::now().timestamp();
-        self.five_hour.record(now, Self::FIVE_HOUR_SECS);
         self.day.record(now, Self::DAY_SECS);
         self.month.record(now, Self::MONTH_SECS);
     }
@@ -168,9 +189,6 @@ impl ModelKeyTracker {
         // limit == 0 means unlimited — skip the check (frontend shows as ∞).
         // `>=`, not `>`: the timestamp is pushed AFTER a call succeeds, so with
         // `len > max` a limit of N let N+1 calls through per window.
-        if limits.max_per_5hrs > 0 && self.five_hour.len() >= limits.max_per_5hrs {
-            exceeded.push("5hour".into());
-        }
         if limits.max_per_day > 0 && self.day.len() >= limits.max_per_day {
             exceeded.push("day".into());
         }
@@ -404,7 +422,7 @@ pub fn record_500_error(key_id: &str, model_id: &str, platform_id: &str) -> Resu
 
 /// Filter candidate key_ids down to those whose (key_id, model_id) tracker is
 /// currently available — i.e. not disabled (within backoff) and not over any
-/// configured quota window (5h / day / month).
+/// configured quota window (day / month).
 ///
 /// Keys with no tracker yet (never used on this model) are treated as available,
 /// so freshly added keys remain selectable.
@@ -432,7 +450,6 @@ pub fn filter_available_keys(
                         (
                             m.id.clone(),
                             UsageLimits {
-                                max_per_5hrs: m.per_5hour,
                                 max_per_day: m.per_day,
                                 max_per_month: m.per_month,
                             },
@@ -455,7 +472,6 @@ pub fn filter_available_keys(
                 Some(t) => {
                     // Refresh the in-memory view of expired timestamps so we
                     // don't reject a key whose window has just rolled over.
-                    evicted |= t.five_hour.clean_expired(now, ModelKeyTracker::FIVE_HOUR_SECS);
                     evicted |= t.day.clean_expired(now, ModelKeyTracker::DAY_SECS);
                     evicted |= t.month.clean_expired(now, ModelKeyTracker::MONTH_SECS);
                     let limits = limits_by_model
@@ -517,7 +533,6 @@ pub fn get_model_usage(model_id: &str) -> Result<Vec<serde_json::Value>, String>
     // Clean all trackers for fresh count
     let now = chrono::Utc::now().timestamp();
     for t in &mut state.trackers.iter_mut().filter(|t| t.model_id == model_id) {
-        t.five_hour.clean_expired(now, ModelKeyTracker::FIVE_HOUR_SECS);
         t.day.clean_expired(now, ModelKeyTracker::DAY_SECS);
         t.month.clean_expired(now, ModelKeyTracker::MONTH_SECS);
     }
@@ -525,7 +540,7 @@ pub fn get_model_usage(model_id: &str) -> Result<Vec<serde_json::Value>, String>
         .filter(|t| t.model_id == model_id)
         .map(|t| {
             let limits = t.get_limits().ok().unwrap_or(UsageLimits {
-                max_per_5hrs: 0, max_per_day: 0, max_per_month: 0,
+                max_per_day: 0, max_per_month: 0,
             });
             serde_json::json!({
                 "key_id": t.key_id,
@@ -533,7 +548,6 @@ pub fn get_model_usage(model_id: &str) -> Result<Vec<serde_json::Value>, String>
                 "key_name": t.key_id,
                 "disabled": !t.is_available(),
                 "disabled_reason": t.disabled_reason,
-                "five_hour": build_window_json(&t.five_hour, limits.max_per_5hrs),
                 "day": build_window_json(&t.day, limits.max_per_day),
                 "month": build_window_json(&t.month, limits.max_per_month),
                 "is_available": t.is_available(),
@@ -596,7 +610,6 @@ pub fn clean_expired_windows() -> Result<(), String> {
     let mut state = QUOTA_STATE.lock().map_err(|e| e.to_string())?;
     let now = chrono::Utc::now().timestamp();
     for t in &mut state.trackers {
-        t.five_hour.clean_expired(now, ModelKeyTracker::FIVE_HOUR_SECS);
         t.day.clean_expired(now, ModelKeyTracker::DAY_SECS);
         t.month.clean_expired(now, ModelKeyTracker::MONTH_SECS);
     }

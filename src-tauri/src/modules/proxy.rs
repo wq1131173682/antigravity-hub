@@ -968,7 +968,7 @@ pub async fn import_models(platform_id: &str, model_names: Vec<String>) -> Resul
                 skipped.push(model_name.clone());
             } else {
                 model_manager::update_model(
-                    &local.id, None, None, None, None, None, None, None,
+                    &local.id, None, None, None, None, None, None,
                     Some(model.source_path.clone()),
                 )?;
                 imported.push(model_name.clone());
@@ -979,7 +979,6 @@ pub async fn import_models(platform_id: &str, model_names: Vec<String>) -> Resul
             platform_id.to_string(),
             model_name.clone(),
             model.display_name.clone(),
-            Some(10000),  // per_5hour: default
             Some(50000),  // per_day: default
             Some(100000), // per_month: default
             model.max_input_tokens,
@@ -1041,7 +1040,7 @@ pub async fn refresh_models_from_upstream(platform_id: &str) -> Result<RefreshMo
                 let new_input = updates.iter().find(|(f, _)| f == &"max_input_tokens").map(|(_, v)| Some(*v));
                 let new_output = updates.iter().find(|(f, _)| f == &"max_output_tokens").map(|(_, v)| Some(*v));
                 model_manager::update_model(
-                    &local.id, None, None, None, None, None,
+                    &local.id, None, None, None, None,
                     new_input, new_output, Some(source_path),
                 )?;
                 for (field, val) in &updates {
@@ -1055,7 +1054,6 @@ pub async fn refresh_models_from_upstream(platform_id: &str) -> Result<RefreshMo
                 platform_id.to_string(),
                 model_id.clone(),
                 display_name,
-                Some(10000),  // per_5hour: default
                 Some(50000),  // per_day: default
                 Some(100000), // per_month: default
                 max_input_tokens,
@@ -2986,7 +2984,6 @@ mod tests {
             key_id: "k".into(),
             model_id: "m".into(),
             platform_id: "p".into(),
-            five_hour: UsageWindow::new(),
             day: UsageWindow::new(),
             month: UsageWindow::new(),
             consecutive_429: 0,
@@ -3344,21 +3341,21 @@ mod tests {
                 {
                     "id": "m-sn-shared", "platform_id": "p-sensenova",
                     "model_name": "shared-model", "display_name": "Shared (SN)",
-                    "per_5hour": 1000, "per_day": 10000, "per_month": 100000,
+                    "per_day": 10000, "per_month": 100000,
                     "sort_order": 0, "created_at": 0,
                     "max_input_tokens": 1000000
                 },
                 {
                     "id": "m-glm-shared", "platform_id": "p-glm",
                     "model_name": "shared-model", "display_name": "Shared (GLM)",
-                    "per_5hour": 1000, "per_day": 10000, "per_month": 100000,
+                    "per_day": 10000, "per_month": 100000,
                     "sort_order": 1, "created_at": 0,
                     "max_input_tokens": 128000
                 },
                 {
                     "id": "m-sn-unique", "platform_id": "p-sensenova",
                     "model_name": "sn-only-model", "display_name": "SN only",
-                    "per_5hour": 1000, "per_day": 10000, "per_month": 100000,
+                    "per_day": 10000, "per_month": 100000,
                     "sort_order": 2, "created_at": 0,
                     "max_input_tokens": 65536
                 }
@@ -3442,7 +3439,7 @@ mod tests {
         crate::modules::config::save_app_config(&cfg).unwrap();
         let existing = crate::modules::model_manager::add_model(
             "p-glm".into(), "extra-model".into(), "Extra".into(),
-            None, Some(123), None, None, None, None,
+            Some(123), None, None, None, None,
         ).unwrap();
         let models = list_upstream_models("p-glm").await.unwrap();
         assert_eq!(models.len(), 2);
@@ -3683,7 +3680,6 @@ mod tests {
             "p-glm".to_string(),
             "brand-new-model".to_string(),
             "Brand New".to_string(),
-            None,
             None,
             None,
             None,

@@ -32,7 +32,7 @@ A locally running **API key rotation proxy**. Add API keys from multiple platfor
 
 - **Load balancing** — requests are evenly distributed across available keys
 - **Failover** — automatically rotates to the next usable key on 429 / 5xx (with exponential backoff)
-- **Quota management** — per (model × key) sliding-window tracking for 5-hour / daily / monthly usage, auto-switching when limits are exceeded
+- **Quota management** — per (model × key) sliding-window tracking for daily / monthly usage, auto-switching when limits are exceeded
 - **OpenAI protocol pass-through + key rotation** — OpenAI Chat Completions requests are forwarded upstream as-is, with keys managed and rotated locally by quota/failure policy
 
 One entry point, many keys, smart quota-aware scheduling.
@@ -51,7 +51,7 @@ One entry point, many keys, smart quota-aware scheduling.
 - Upstream model list auto-sync & auto-creation, configurable context window (`max_input_tokens`)
 
 ### 📊 Quota & Statistics
-- **Sliding-window quota tracking** (5-hour / daily / monthly) per (model × key)
+- **Sliding-window quota tracking** (daily / monthly) per (model × key)
 - 429/500 error counting with automatic backoff and expiry recovery
 - Global + per-platform **token usage statistics** (persisted across restarts)
 

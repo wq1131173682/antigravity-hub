@@ -27,8 +27,8 @@ interface PlatformState {
 
   // Models
   fetchModels: (platformId: string) => Promise<Model[]>;
-  addModel: (platformId: string, modelName: string, displayName: string, per5hour?: number, perDay?: number, perMonth?: number, maxInputTokens?: number | null, maxOutputTokens?: number | null) => Promise<void>;
-  updateModelLimits: (modelId: string, per5hour: number, perDay: number, perMonth: number, maxInputTokens?: number | null, maxOutputTokens?: number | null) => Promise<void>;
+  addModel: (platformId: string, modelName: string, displayName: string, perDay?: number, perMonth?: number, maxInputTokens?: number | null, maxOutputTokens?: number | null) => Promise<void>;
+  updateModelLimits: (modelId: string, perDay: number, perMonth: number, maxInputTokens?: number | null, maxOutputTokens?: number | null) => Promise<void>;
   deleteModel: (platformId: string, modelId: string) => Promise<void>;
   deleteModels: (platformId: string, modelIds: string[]) => Promise<void>;
   refreshModelsFromUpstream: (platformId: string) => Promise<platformService.RefreshModelsResult>;
@@ -185,10 +185,10 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
     }
   },
 
-  addModel: async (platformId: string, modelName: string, displayName: string, per5hour?: number, perDay?: number, perMonth?: number, maxInputTokens?: number | null, maxOutputTokens?: number | null) => {
+  addModel: async (platformId: string, modelName: string, displayName: string, perDay?: number, perMonth?: number, maxInputTokens?: number | null, maxOutputTokens?: number | null) => {
     set({ loading: true, error: null });
     try {
-      await platformService.addModel(platformId, modelName, displayName, per5hour, perDay, perMonth, maxInputTokens, maxOutputTokens);
+      await platformService.addModel(platformId, modelName, displayName, perDay, perMonth, maxInputTokens, maxOutputTokens);
       await get().fetchModels(platformId);
       set({ loading: false });
     } catch (e) {
@@ -197,9 +197,9 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
     }
   },
 
-  updateModelLimits: async (modelId: string, per5hour: number, perDay: number, perMonth: number, maxInputTokens?: number | null, maxOutputTokens?: number | null) => {
+  updateModelLimits: async (modelId: string, perDay: number, perMonth: number, maxInputTokens?: number | null, maxOutputTokens?: number | null) => {
     try {
-      await platformService.updateModel(modelId, undefined, undefined, per5hour, perDay, perMonth, maxInputTokens, maxOutputTokens);
+      await platformService.updateModel(modelId, undefined, undefined, perDay, perMonth, maxInputTokens, maxOutputTokens);
       // Refresh every platform whose models are already loaded. The previous
       // implementation `break`-ed after the first match, so editing a model on
       // any platform other than the first cached one left the UI on stale quota

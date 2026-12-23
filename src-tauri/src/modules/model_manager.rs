@@ -78,7 +78,6 @@ pub fn add_model(
     platform_id: String,
     model_name: String,
     display_name: String,
-    per_5hour: Option<u32>,
     per_day: Option<u32>,
     per_month: Option<u32>,
     max_input_tokens: Option<u64>,
@@ -88,7 +87,6 @@ pub fn add_model(
     let _guard = lock_store();
     let mut store = load_store()?;
     let mut model = Model::new(platform_id, model_name, display_name);
-    if let Some(v) = per_5hour { model.per_5hour = v; }
     if let Some(v) = per_day { model.per_day = v; }
     if let Some(v) = per_month { model.per_month = v; }
     model.source_path = source_path;
@@ -106,7 +104,6 @@ pub fn update_model(
     model_id: &str,
     model_name: Option<String>,
     display_name: Option<String>,
-    per_5hour: Option<u32>,
     per_day: Option<u32>,
     per_month: Option<u32>,
     max_input_tokens: Option<Option<u64>>,
@@ -122,7 +119,6 @@ pub fn update_model(
     if let Some(path) = source_path { model.source_path = path; }
     if let Some(v) = model_name { model.model_name = v; }
     if let Some(v) = display_name { model.display_name = v; }
-    if let Some(v) = per_5hour { model.per_5hour = v; }
     if let Some(v) = per_day { model.per_day = v; }
     if let Some(v) = per_month { model.per_month = v; }
     if let Some(v) = max_input_tokens { model.max_input_tokens = v; }

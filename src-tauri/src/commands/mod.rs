@@ -77,13 +77,12 @@ pub async fn add_model(
     platform_id: String,
     model_name: String,
     display_name: String,
-    per_5hour: Option<u32>,
     per_day: Option<u32>,
     per_month: Option<u32>,
     max_input_tokens: Option<u64>,
     max_output_tokens: Option<u64>,
 ) -> Result<Model, String> {
-    let model = modules::model_manager::add_model(platform_id, model_name, display_name, per_5hour, per_day, per_month, max_input_tokens, max_output_tokens, None)?;
+    let model = modules::model_manager::add_model(platform_id, model_name, display_name, per_day, per_month, max_input_tokens, max_output_tokens, None)?;
     modules::proxy::invalidate_models_cache();
     Ok(model)
 }
@@ -95,13 +94,12 @@ pub async fn update_model(
     model_id: String,
     model_name: Option<String>,
     display_name: Option<String>,
-    per_5hour: Option<u32>,
     per_day: Option<u32>,
     per_month: Option<u32>,
     max_input_tokens: Option<Option<u64>>,
     max_output_tokens: Option<Option<u64>>,
 ) -> Result<Model, String> {
-    let model = modules::model_manager::update_model(&model_id, model_name, display_name, per_5hour, per_day, per_month, max_input_tokens, max_output_tokens, None)?;
+    let model = modules::model_manager::update_model(&model_id, model_name, display_name, per_day, per_month, max_input_tokens, max_output_tokens, None)?;
     // A rename changes the advertised `<platform>:<model>` id.
     modules::proxy::invalidate_models_cache();
     Ok(model)

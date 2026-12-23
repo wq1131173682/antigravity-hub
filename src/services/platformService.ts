@@ -44,26 +44,24 @@ export async function addModel(
   platformId: string,
   modelName: string,
   displayName: string,
-  per5hour?: number,
   perDay?: number,
   perMonth?: number,
   maxInputTokens?: number | null,
   maxOutputTokens?: number | null,
 ): Promise<Model> {
-  return await invoke('add_model', { platformId, modelName, displayName, per5hour, perDay, perMonth, maxInputTokens, maxOutputTokens });
+  return await invoke('add_model', { platformId, modelName, displayName, perDay, perMonth, maxInputTokens, maxOutputTokens });
 }
 
 export async function updateModel(
   modelId: string,
   modelName?: string,
   displayName?: string,
-  per5hour?: number,
   perDay?: number,
   perMonth?: number,
   maxInputTokens?: number | null,
   maxOutputTokens?: number | null,
 ): Promise<Model> {
-  return await invoke('update_model', { modelId, modelName, displayName, per5hour, perDay, perMonth, maxInputTokens, maxOutputTokens });
+  return await invoke('update_model', { modelId, modelName, displayName, perDay, perMonth, maxInputTokens, maxOutputTokens });
 }
 
 export async function deleteModel(modelId: string): Promise<void> {
