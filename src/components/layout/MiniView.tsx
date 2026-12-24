@@ -46,10 +46,18 @@ export default function MiniView() {
     }, [fetchProxyStatus]);
 
     // Load once, then poll lightly — counters change as requests flow in.
+    // Paused while hidden in the tray; visibilitychange resumes it.
     useEffect(() => {
-        void refresh();
-        const id = setInterval(() => void refresh(), POLL_MS);
-        return () => clearInterval(id);
+        let id: ReturnType<typeof setInterval> | undefined;
+        const start = () => { if (!id) id = setInterval(() => void refresh(), POLL_MS); };
+        const stop = () => { clearInterval(id); id = undefined; };
+        const onVisibility = () => {
+            if (document.hidden) stop();
+            else { void refresh(); start(); }
+        };
+        if (!document.hidden) { void refresh(); start(); }
+        document.addEventListener('visibilitychange', onVisibility);
+        return () => { stop(); document.removeEventListener('visibilitychange', onVisibility); };
     }, [refresh]);
 
     useEffect(() => {

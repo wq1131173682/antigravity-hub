@@ -54,8 +54,17 @@ export default function Dashboard() {
     if (!isTauri()) return;
     void fetchPlatforms();
     void fetchProxyStatus();
-    const timer = setInterval(fetchProxyStatus, 5000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const start = () => { if (!timer) timer = setInterval(fetchProxyStatus, 5000); };
+    const stop = () => { clearInterval(timer); timer = undefined; };
+    // No polling while hidden in the tray — it only burns IPC + re-renders.
+    const onVisibility = () => {
+      if (document.hidden) stop();
+      else { void fetchProxyStatus(); start(); }
+    };
+    if (!document.hidden) start();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { stop(); document.removeEventListener('visibilitychange', onVisibility); };
   }, [fetchPlatforms, fetchProxyStatus]);
 
   useEffect(() => {
@@ -86,11 +95,20 @@ export default function Dashboard() {
       } catch {
         if (active) setHistoryError(true);
       } finally {
-        if (active) { setNow(Date.now()); timer = setTimeout(refresh, 5000); }
+        // Pause while hidden in the tray; visibilitychange restarts the loop.
+        if (active && !document.hidden) { setNow(Date.now()); timer = setTimeout(refresh, 5000); }
       }
     };
-    void refresh();
-    return () => { active = false; clearTimeout(timer); };
+    const onVisibility = () => {
+      if (!document.hidden && active) { clearTimeout(timer); void refresh(); }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    if (!document.hidden) void refresh();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [resetting]);
 
   useEffect(() => {

@@ -106,8 +106,7 @@ pub fn run() {
                     match event.id.as_ref() {
                         "show" => {
                             if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.show();
-                                let _ = window.set_focus();
+                                modules::power::show_window(&window);
                             }
                         }
                         "quit" => {
@@ -125,8 +124,7 @@ pub fn run() {
                     {
                         let app = tray.app_handle();
                         if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.set_focus();
+                            modules::power::show_window(&window);
                         }
                     }
                 })
@@ -203,7 +201,7 @@ pub fn run() {
                         if let tauri::WindowEvent::CloseRequested { .. } = window_event {
                             info!("Minimizing to tray instead of closing");
                             if let Some(window) = app_handle.get_webview_window("main") {
-                                let _ = window.hide();
+                                modules::power::hide_window(&window);
                             }
                         }
                     }

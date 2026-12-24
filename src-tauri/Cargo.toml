@@ -1,6 +1,6 @@
 [package]
 name = "antigravity_tools"
-version = "5.3.54"
+version = "5.3.55"
 description = "Multi-platform API Account Manager - Simplified Edition"
 authors = ["you"]
 license = "CC-BY-NC-SA-4.0"
@@ -41,6 +41,17 @@ regex = "1.12.2"
 anyhow = "1.0"
 axum = "0.7"
 bytes = "1"
+
+[target.'cfg(windows)'.dependencies]
+# Pinned to the versions tauri 2.10 / wry 0.54 already pull in, so the COM
+# interface types match what `with_webview` hands us (no duplicate crates).
+webview2-com = "=0.38.2"
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Diagnostics_ToolHelp",
+] }
 
 [features]
 default = ["custom-protocol"]

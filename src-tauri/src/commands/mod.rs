@@ -302,8 +302,9 @@ pub async fn set_proxy_host(host: String) -> Result<(), String> {
 
 /// Close/hide the main window (minimize to tray)
 #[tauri::command]
-pub async fn close_window(window: tauri::Window) -> Result<(), String> {
-    window.hide().map_err(|e| e.to_string())
+pub async fn close_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    modules::power::hide_window(&window);
+    Ok(())
 }
 
 // ============================================================================
@@ -312,8 +313,9 @@ pub async fn close_window(window: tauri::Window) -> Result<(), String> {
 
 /// Show main window
 #[tauri::command]
-pub async fn show_main_window(window: tauri::Window) -> Result<(), String> {
-    window.show().map_err(|e| e.to_string())
+pub async fn show_main_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    modules::power::show_window(&window);
+    Ok(())
 }
 
 /// Set window theme

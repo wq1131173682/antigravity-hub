@@ -11,3 +11,4 @@ pub mod log_bridge;
 pub mod i18n;
 pub mod token_stats;
 pub mod request_log;
+pub mod power;
