@@ -128,6 +128,10 @@ The dashboard keeps up to 5,000 recent model calls, with provider-reported token
 
 <!-- Note: keep the version entries in the "- **vX.Y.Z** title + indented items" format to stay consistent with release.yml note extraction -->
 
+- **v5.3.55** Windows idle-memory reclaim
+  - Hiding the window to the tray suspends WebView2 (TrySuspend + MemoryUsageTargetLevel Low) and trims the working sets of the app and WebView2 process tree; showing resumes the renderer first, cutting idle resident memory sharply
+  - Dashboard and Mini View polling pauses while hidden and refreshes immediately on show, removing background IPC and re-render churn during tray residency
+  - WebView2 startup args slimmed: V8 old-space heap capped at 128 MB, spellcheck/translation features disabled
 - **v5.3.10** Key release · stability fixes (⭐ milestone)
   - Archived Codex integration & Responses API translation (`CODEX_ENABLED=false`; code retained, UI greyed/disabled)
   - OpenAI protocol pass-through with local key rotation (429/5xx auto-failover to next key)

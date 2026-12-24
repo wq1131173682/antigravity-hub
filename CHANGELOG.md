@@ -8,6 +8,24 @@ This project is a derivative work of
 pushing a tag runs the Release workflow, which builds Windows and Linux bundles,
 signs them, and publishes a GitHub release with `updater.json`.
 
+## [5.3.55] - 2026-12-24
+
+Windows idle-memory reclaim for the tray-resident app.
+
+### Added
+
+- **Windows**: hiding the main window to the tray now suspends WebView2
+  (`TrySuspend` + `MemoryUsageTargetLevel` Low) and trims the working sets of
+  the app process and its WebView2 child processes. Showing the window resumes
+  the renderer before the first frame. All failures are non-fatal.
+- **UI**: Dashboard and Mini View polling pauses while the window is hidden
+  and refreshes immediately when it becomes visible again.
+
+### Changed
+
+- **Windows**: WebView2 browser arguments cap the V8 old-space heap at 128 MB
+  and disable spellcheck/translation features the app never uses.
+
 ## [5.3.42] - 2026-10-26
 
 One URL for every model of every platform, plus the consistency fixes that
