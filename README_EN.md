@@ -49,6 +49,7 @@ One entry point, many keys, smart quota-aware scheduling.
 - Unlimited platforms and accounts, each with its own `base_url` / `path_prefix` / API key
 - Per (model × key) mapping — fine-grained control over which key may call which model
 - Upstream model list auto-sync & auto-creation, configurable context window (`max_input_tokens`)
+- Missing context / output limits in `/v1/models` are filled by model-name rules (editable `model_specs.json`; the gateway namespace prefix is stripped before matching)
 
 ### 📊 Quota & Statistics
 - **Sliding-window quota tracking** (daily / monthly) per (model × key)

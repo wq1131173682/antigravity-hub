@@ -692,6 +692,14 @@ fn handle_models_request(platform_filter: Option<&str>) -> axum::response::Respo
                     Ok(models) => {
                         info!("handle_models_request: platform '{}' has {} models", platform.id, models.len());
                         for model in &models {
+                            // Pass-through first: a value on the local record
+                            // (from upstream or typed by hand) always wins.
+                            // Only a missing field falls back to the gateway
+                            // rule file, so an unknown model still omits it.
+                            let (rule_input, rule_output) =
+                                super::model_specs::lookup(&model.model_name);
+                            let max_input_tokens = model.max_input_tokens.or(rule_input);
+                            let max_output_tokens = model.max_output_tokens.or(rule_output);
                             let mut entry = serde_json::json!({
                                 "id": namespaced_model_id(&platform.path_prefix, &model.model_name),
                                 "object": "model",
@@ -699,10 +707,10 @@ fn handle_models_request(platform_filter: Option<&str>) -> axum::response::Respo
                                 "owned_by": platform.path_prefix,
                                 "model": model.model_name,
                             });
-                            if let Some(ctx) = model.max_input_tokens {
+                            if let Some(ctx) = max_input_tokens {
                                 entry["max_input_tokens"] = serde_json::json!(ctx);
                             }
-                            if let Some(out) = model.max_output_tokens {
+                            if let Some(out) = max_output_tokens {
                                 entry["max_output_tokens"] = serde_json::json!(out);
                             }
                             data.push(entry);

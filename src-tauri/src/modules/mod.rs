@@ -1,6 +1,7 @@
 pub mod config;
 pub mod platform_manager;
 pub mod model_manager;
+pub mod model_specs;
 pub mod key_model_map;
 pub mod keystore;
 pub mod proxy;

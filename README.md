@@ -49,6 +49,7 @@
 - 任意数量的平台与账号，每个平台独立配置 `base_url` / `path_prefix` / API Key
 - 按「模型 × Key」建立映射，精细控制哪个 Key 可以调用哪个模型
 - 支持上游模型列表自动同步与自动创建、上下文窗口（`max_input_tokens`）配置
+- `/v1/models` 缺失的上下文 / 输出上限按模型名自动兜底（可编辑 `model_specs.json` 规则，匹配前剥掉网关命名空间前缀）
 
 ### 📊 配额与统计
 - 日 / 月 **滑动窗口配额跟踪**（按模型 × Key 维度）
@@ -128,6 +129,30 @@ npm run tauri build
 - `id` 是客户端**必须发送**的模型标识，格式 `平台前缀:模型名`。用冒号而不是连字符，因为模型名本身常含连字符（`deepseek-v4-flash`），用 `-` 无法无歧义拆分。
 - `model` 是剥离命名空间后的裸模型名，`owned_by` 是平台前缀（早期版本这里是不可用的平台 UUID）。
 - 同一模型名出现在多个平台时，两个平台各有独立 id，互不冲突。
+- `max_input_tokens` / `max_output_tokens` 只在有值时才出现，优先级为：**本地记录**（上游 `/v1/models` 穿透或「账号管理」里手填）→ **网关兜底规则**（按模型名匹配）→ 都没有则省略该字段。
+
+### 上下文 / 输出上限兜底规则
+
+多数 OpenAI 兼容上游的 `/v1/models` 不返回上下文窗口与输出上限，导入后这两个字段为空，客户端就拿不到。网关为此提供一份**可编辑规则文件**，首次使用时自动生成在数据目录：
+
+```
+~/.antigravity_tools/model_specs.json     # Windows: %USERPROFILE%\.antigravity_tools\model_specs.json
+```
+
+```json
+{
+  "rules": [
+    { "match": ["deepseek-flash", "deepseek-v4"], "max_input_tokens": 1048576, "max_output_tokens": 393216 }
+  ]
+}
+```
+
+- `match` 是**子串**匹配（不区分大小写），命中**关键字最长**的规则生效。
+- 匹配前会先剥掉网关自己加的命名空间前缀（`平台前缀:模型名`），规则只针对**裸模型名**生效，所以 `sensenova:deepseek-v4` 与 `mozi-r:deepseek-v4.1-flash` 共用同一条 `deepseek-v4` 规则。
+- 兜底值只在响应时计算，**不写回** `models.json`：改规则文件无需重新导入，上游后续返回真实值时仍以穿透值为准。
+- 规则文件按 mtime 自动重载，改完最多 1 秒生效（受 `/v1/models` 60 秒缓存影响，最长 60 秒）。
+- 匹配不到的模型**不填**、字段省略，避免给客户端错误的窗口大小。
+- 默认规则按官方文档填写并在 `_note` 标注出处；图片模型（`agnes-image-2.5-flash`、`sensenova-u1.6-lite`）无上下文概念，不设规则。
 
 调用对话接口时，把上面拿到的 `id` 原样放进 `model` 字段即可：
 

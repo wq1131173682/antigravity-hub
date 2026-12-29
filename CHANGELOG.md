@@ -8,6 +8,27 @@ This project is a derivative work of
 pushing a tag runs the Release workflow, which builds Windows and Linux bundles,
 signs them, and publishes a GitHub release with `updater.json`.
 
+## [5.3.56] - 2026-12-29
+
+Gateway-side fallback for model context / output limits in `/v1/models`.
+
+### Added
+
+- **Proxy**: `/v1/models` now fills missing `max_input_tokens` /
+  `max_output_tokens` from an editable rule file, seeded on first use at
+  `~/.antigravity_tools/model_specs.json`. Priority: local record (upstream
+  pass-through or manually entered) → name rule → field omitted. Values are
+  computed at response time and never written back to `models.json`; the file
+  is reloaded on mtime change, so edits need no restart or re-import.
+- **Proxy**: rules match case-insensitive substrings of the **bare** model
+  name — the gateway's own `<platform_prefix>:` namespace is stripped first,
+  and the longest matching keyword wins.
+- **Proxy**: default rules carry published specs (Agnes 3.0 Flash 512K/64K,
+  DeepSeek V4/V4.1 Flash 1M/384K, Qwen4-Max 1M/256K thinking, Qwen3.6-27B
+  256K/80K, GLM-5.1 200K/128K, GLM-5.3 Flash 1M/128K, Kimi K3 1M/1M,
+  MiniMax M3.x 1M/512K, dots3-note-prev 512K), each annotated with its source
+  in `_note`. Image models get no rule.
+
 ## [5.3.55] - 2026-12-24
 
 Windows idle-memory reclaim for the tray-resident app.
